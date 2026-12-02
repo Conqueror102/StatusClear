@@ -36,14 +36,23 @@ Measured on a real phone with labelled test clips (Nov 2026):
   encoding — and re-encoded lower automatically if it isn't.
 - **Uses x264**, a high-quality software encoder that looks far better at ~1 Mbps
   than the phone's built-in encoder.
-- **Full-HD portrait frame (1080×1920).** Wide pictures get *Whole picture*
+- **Portrait Status frame.** Photos 1080×1920; videos 720×1280, which measured sharper than
+  1080×1920 at WhatsApp's ~1.3 Mbps budget (more bits per pixel). Wide pictures get *Whole picture*
   (black bars) or *Fill screen* (crop the sides).
-- **Long videos** are split into 30-second clips, in order. 60 fps is reduced to 30,
+- **Long videos** are split into clips of up to 90 seconds (90/60/30 in Settings), in order. 60 fps is reduced to 30,
   HDR is converted to normal colours, phone rotation is handled.
 - **Photos & screenshots** become a crisp 5-second clip, with an optional
   "Zoom into text" for small writing.
-- **Private.** Everything happens on your phone. No internet access, no account, no uploads,
-  no tracking. The only thing it may ask is to show a notification when your Status is ready.
+- **Private by default.** Everything happens on your phone: no account, no tracking, nothing
+  uploaded. The optional **HD+** mode (below) uploads only finished clips. The app also reads
+  `version.json` from the website once a day to announce updates (can be turned off). The same file can
+  switch on a **donate link** (`donateUrl`); while it's empty the app shows nothing about donating, and it
+  never sends anything about you either way.
+- **HD+ (beta, optional).** Connect WhatsApp once; your clips are sent to your own chat by the
+  StatusClear number at ~3× the bitrate, skipping the phone's upload compression. You forward it to
+  My status; forwarding reuses the same file, so it posts untouched. Server code and setup: [`server/`](server/).
+- **iPhone.** A Home Screen web app at [`/app/`](https://statusclear.hub2.workers.dev/app/) (source in
+  [`docs/app/`](docs/app/)) makes the same HD+ clips in Safari with WebCodecs. iOS 16.4 or newer.
 
 ## Install
 
@@ -84,8 +93,12 @@ Compose BOM 2026.09.00, FFmpeg + x264 via `com.antonkarpenko:ffmpeg-kit-full-gpl
 - `MainActivity.kt` — pickers, share-in from other apps, sharing to WhatsApp.
 - `StatusViewModel.kt` — screen state, background encoding, cancel.
 - `StatusClearUi.kt` — all Compose screens and the theme.
-- `Transcoder.kt` — probing, FFmpeg/x264 commands, the Status bitrate cap and
-  re-check, 30 s splitting, saving to Movies/StatusClear.
+- `Transcoder.kt` — probing, FFmpeg/x264 commands, the two qualities (offline / HD+),
+  the bitrate cap and re-check, 90/60/30 s splitting, saving to Movies/StatusClear.
+- `HdPlus.kt` / `HdUi.kt` — HD+ connect, upload, delivery, and the forward-to-My-status steps.
+- `Donate.kt` — optional donate link, switched on/off by `donateUrl` in the website's `version.json`.
+- `Updates.kt` — daily `version.json` check, APK download (SHA-256 checked) and install.
+- `server/` — the HD+ sender (Node.js + Baileys), deployable to Render.
 
 ## License
 

@@ -43,44 +43,77 @@ import kotlin.math.max
  *    Together with earlier posts (1.27 and 1.39 passed, 1.53 crushed) the Status limit
  *    is ~1.4 Mbps for the WHOLE file (video + audio), whatever the shape.
  *
- * So every clip is a portrait 1080x1920 frame encoded with x264 (CRF 23 video / 20 photo,
- * mbtree off, preset medium) under a VBV cap that keeps the file average below
- * [STATUS_LIMIT_KBPS]. After encoding we measure the real average and re-encode with a
- * lower cap if needed. Videos: at most 30 fps, 30 s parts.
+ *  - Re-checked Nov 27-28 2026 with upload quality = HD. PureStatus's recipe (read from
+ *    its x264 SEI: crf 23, no-mbtree, maxrate 3800 / bufsize 5700, zoom-crop to
+ *    1152x1920, 29.97 fps) was served untouched at 3.85 Mbps from ANOTHER account. On
+ *    our test account the same recipe was crushed to 508x848, and our own 3.4 Mbps clip
+ *    to 720x1280 (chat) / 360x640 (Status). So the ~1.4 Mbps limit is per account
+ *    (server-side), not something a file recipe can get around. Keep the cap below it.
+ *
+ * So every clip is a portrait 9:16 frame encoded with x264 (mbtree off, preset medium)
+ * under a VBV cap that keeps the file average below the [Quality]'s limit. After encoding
+ * we measure the real average and re-encode with a lower cap if needed. Videos: at most
+ * 30 fps, parts of [partSeconds] (WhatsApp Status takes up to 90 s).
+ *
+ * Two qualities:
+ *  - [Quality.OFFLINE]: posted from this phone, so it must stay under the ~1.4 Mbps limit
+ *    (videos 720x1280, photos 1080x1920).
+ *  - [Quality.HD_PLUS]: sent to the person's chat by the StatusClear HD+ server, which
+ *    skips the phone's upload compression, so it can carry ~3.8 Mbps at 1080x1920
+ *    (PureStatus's measured recipe level).
  * Always start from the original file — never re-encode a WhatsApp file.
  */
 object Transcoder {
     private const val TAG = "StatusClear"
-    /** WhatsApp Status is portrait: every clip is exactly this size. */
+    /** WhatsApp Status is portrait 9:16. Photos are built at this size. */
     const val OUT_W = 1080
     const val OUT_H = 1920
-    const val PART_US = 30_000_000L
+    /**
+     * Videos are built at 720x1280: under the ~1.3 Mbps Status budget a smaller frame
+     * gets more bits per pixel. Measured Nov 28 2026 at ~1.25 Mbps, scaled back to
+     * 1080x1920 and scored (SSIM) against the original: camera clip 0.955 (1080) /
+     * 0.962 (720) / 0.960 (576); soft TikTok clip 0.966 / 0.975 / 0.976.
+     * Photos stay 1080x1920: a still gets nearly all its bits in one frame, and text
+     * needs the pixels.
+     */
+    const val VIDEO_W = 720
+    const val VIDEO_H = 1280
+    /** Length of each video part. WhatsApp Status takes up to 90 s; set from [Prefs]. */
+    @Volatile var partSeconds = 90
+    private val partUs get() = partSeconds * 1_000_000L
     const val IMAGE_SECONDS = 5
-    const val MAX_PART_BYTES = 16L * 1024 * 1024
     const val SAVE_FOLDER = "StatusClear"
     private const val MAX_FPS = 30.0
-    private const val VIDEO_CRF = 23
-    private const val PHOTO_CRF = 20
 
     /**
-     * Status re-encodes anything above ~1.4 Mbps (measured) down to 360x640. We aim for
-     * a file average (video + audio) at or under this, leaving a safety margin.
+     * Encoding targets.
+     * [limitKbps]: file average (video + audio) we stay under. OFFLINE: Status re-encodes
+     * anything above ~1.4 Mbps (measured, see class comment) down to 360x640, so 1300.
+     * [videoMaxrate]: video cap = limit minus audio, minus a little for the VBV buffer.
+     * Photos are one sharp keyframe followed by near-empty frames, so the buffer (how big
+     * that keyframe may be) matters more than the rate: 3000 kbit = a 375 KB frame.
      */
+    enum class Quality(
+        val videoW: Int, val videoH: Int, val videoCrf: Int, val videoMaxrate: Int,
+        val photoCrf: Int, val photoMaxrate: Int, val photoBufsize: Int,
+        val limitKbps: Int, val audioKbps: Int, val maxPartBytes: Long,
+        /** x264 speed. 1080p with "medium" ran at ~3.7 fps on a mid-range phone and got killed
+         *  for memory; "veryfast" is ~3x faster with far less look-ahead memory, and at 3.8 Mbps
+         *  the quality difference is hard to see. */
+        val preset: String
+    ) {
+        OFFLINE(VIDEO_W, VIDEO_H, 23, 1100, 20, 700, 3000, 1300, 96, 16L * 1024 * 1024, "medium"),
+        /** Server limit is 64 MB; 90 s at 4.2 Mbps is ~47 MB. */
+        HD_PLUS(OUT_W, OUT_H, 21, 3800, 18, 2500, 8000, 4200, 128, 60L * 1024 * 1024, "veryfast")
+    }
+
+    /** OFFLINE limit, kept for the "Status-safe" label. */
     const val STATUS_LIMIT_KBPS = 1300
-    private const val AUDIO_KBPS = 96
-    /** Video cap for clips: limit minus audio, minus a little for the VBV buffer. */
-    private const val VIDEO_MAXRATE_KBPS = 1100
-    /**
-     * Photos are one sharp keyframe followed by near-empty frames, so the buffer (how
-     * big that keyframe may be) matters more than the rate: 3000 kbit = a 375 KB frame.
-     */
-    private const val PHOTO_MAXRATE_KBPS = 700
-    private const val PHOTO_BUFSIZE_KBPS = 3000
 
     /** x264 settings (CRF 23 for video, 20 for photos), tested against WhatsApp. */
-    private fun x264Args(crf: Int, maxrateKbps: Int, bufsizeKbps: Int) = listOf(
+    private fun x264Args(crf: Int, maxrateKbps: Int, bufsizeKbps: Int, preset: String) = listOf(
         "-c:v", "libx264",
-        "-preset", "medium",
+        "-preset", preset,
         "-crf", "$crf",
         "-x264-params", "no-mbtree=1",
         "-maxrate", "${maxrateKbps}k",
@@ -88,7 +121,7 @@ object Transcoder {
         "-profile:v", "high",
         "-pix_fmt", "yuv420p"
     )
-    private val AUDIO_ARGS = listOf("-c:a", "aac", "-b:a", "${AUDIO_KBPS}k", "-ar", "44100", "-ac", "2")
+    private fun audioArgs(kbps: Int) = listOf("-c:a", "aac", "-b:a", "${kbps}k", "-ar", "44100", "-ac", "2")
 
     class CancelledException : Exception("Cancelled")
 
@@ -104,7 +137,7 @@ object Transcoder {
         val frameRate: Double = 0.0,
         val isHdr: Boolean = false
     ) {
-        /** How many 30-second parts this video will be split into. */
+        /** How many parts (of [partSeconds]) this video will be split into. */
         val partCount: Int
             get() = if (!isVideo) 1 else partStarts(durationMs * 1000L).size.coerceAtLeast(1)
     }
@@ -119,11 +152,12 @@ object Transcoder {
         val details: String
     )
 
-    /** Start times of each 30 s part; a last sliver under 0.5 s is dropped. */
+    /** Start times of each part; a last sliver under 0.5 s is dropped. */
     private fun partStarts(totalUs: Long): List<Long> {
         val starts = mutableListOf<Long>()
+        val step = partUs
         var s = 0L
-        while (s < totalUs - 500_000L) { starts += s; s += PART_US }
+        while (s < totalUs - 500_000L) { starts += s; s += step }
         return starts
     }
 
@@ -131,15 +165,15 @@ object Transcoder {
     fun needsFraming(w: Int, h: Int): Boolean = kotlin.math.abs(w.toDouble() / h - OUT_W.toDouble() / OUT_H) > 0.01
 
     /**
-     * Builds the portrait 1080x1920 Status frame.
+     * Builds the portrait [w]x[h] Status frame.
      * [fill] = scale up and crop the sides to cover the screen; otherwise scale down to
      * show the whole picture, with black bars.
      */
-    private fun frameFilter(fill: Boolean): String = if (fill) {
-        "scale=$OUT_W:$OUT_H:force_original_aspect_ratio=increase:flags=lanczos,crop=$OUT_W:$OUT_H,setsar=1"
+    private fun frameFilter(fill: Boolean, w: Int, h: Int): String = if (fill) {
+        "scale=$w:$h:force_original_aspect_ratio=increase:flags=lanczos,crop=$w:$h,setsar=1"
     } else {
-        "scale=$OUT_W:$OUT_H:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos," +
-            "pad=$OUT_W:$OUT_H:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
+        "scale=$w:$h:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos," +
+            "pad=$w:$h:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
     }
 
     /** HDR (HLG / PQ) phone videos look washed out unless tone-mapped to normal range. */
@@ -299,10 +333,10 @@ object Transcoder {
 
     /**
      * Runs [encode] with a video cap, then measures the file's real average bitrate.
-     * If it's over [STATUS_LIMIT_KBPS] (Status would crush it to 360x640), encodes again
+     * If it's over [limitKbps] (offline: Status would crush it to 360x640), encodes again
      * with a lower cap — up to 3 more tries.
      */
-    private fun encodeUnderStatusLimit(outFile: File, durationSec: Double, startMaxrate: Int, encode: (Int) -> Unit) {
+    private fun encodeUnderStatusLimit(outFile: File, durationSec: Double, startMaxrate: Int, limitKbps: Int, encode: (Int) -> Unit) {
         var maxrate = startMaxrate
         repeat(4) { attempt ->
             try {
@@ -312,9 +346,9 @@ object Transcoder {
                 throw e
             }
             val kbps = outFile.length() * 8.0 / durationSec / 1000.0
-            if (kbps <= STATUS_LIMIT_KBPS) return
-            Log.w(TAG, "attempt ${attempt + 1}: ${"%.0f".format(kbps)} kbps > $STATUS_LIMIT_KBPS, retrying")
-            maxrate = (maxrate * STATUS_LIMIT_KBPS / kbps * 0.9).toInt().coerceAtLeast(200)
+            if (kbps <= limitKbps) return
+            Log.w(TAG, "attempt ${attempt + 1}: ${"%.0f".format(kbps)} kbps > $limitKbps, retrying")
+            maxrate = (maxrate * limitKbps / kbps * 0.9).toInt().coerceAtLeast(200)
         }
         Log.w(TAG, "still over the Status limit after retries: ${outFile.name}")
     }
@@ -331,6 +365,7 @@ object Transcoder {
         outDir: File,
         baseName: String,
         isCancelled: () -> Boolean,
+        quality: Quality = Quality.OFFLINE,
         onProgress: (Float, Int, Int) -> Unit
     ): List<PartResult> {
         val info = probeSource(context, uri, true)
@@ -340,7 +375,7 @@ object Transcoder {
         // aren't seekable: "moov atom not found"), so work from a private copy.
         val input = copyToCache(context, uri, isCancelled)
         try {
-            return encodeVideoParts(info, input.absolutePath, fill, starts, totalUs, outDir, baseName, isCancelled, onProgress)
+            return encodeVideoParts(info, input.absolutePath, fill, starts, totalUs, outDir, baseName, isCancelled, quality, onProgress)
         } finally {
             input.delete()
         }
@@ -383,11 +418,12 @@ object Transcoder {
         outDir: File,
         baseName: String,
         isCancelled: () -> Boolean,
+        quality: Quality,
         onProgress: (Float, Int, Int) -> Unit
     ): List<PartResult> {
         val filters = buildList {
             if (info.isHdr) add(HDR_TONEMAP)
-            add(frameFilter(fill))
+            add(frameFilter(fill, quality.videoW, quality.videoH))
             // Cap at 30 fps (60 fps phone video wastes bits); keep 24/25/29.97 as they are.
             if (info.frameRate == 0.0 || info.frameRate > MAX_FPS + 0.5) add("fps=30")
             add("format=yuv420p")
@@ -396,11 +432,11 @@ object Transcoder {
         val parts = mutableListOf<PartResult>()
         starts.forEachIndexed { i, startUs ->
             val index = i + 1
-            val lenUs = minOf(PART_US, totalUs - startUs)
+            val lenUs = minOf(partUs, totalUs - startUs)
             val outFile = File(outDir, if (starts.size == 1) "$baseName-status.mp4" else "$baseName-status-part$index.mp4")
             outFile.delete()
             val lenSec = lenUs / 1e6
-            encodeUnderStatusLimit(outFile, lenSec, VIDEO_MAXRATE_KBPS) { maxrate ->
+            encodeUnderStatusLimit(outFile, lenSec, quality.videoMaxrate, quality.limitKbps) { maxrate ->
                 // The VBV buffer lets the average run over the cap by bufsize/duration,
                 // so short clips (e.g. a 4 s last part) get a smaller buffer.
                 val bufsize = minOf(maxrate * 2, (maxrate * lenSec / 4).toInt().coerceAtLeast(maxrate / 2))
@@ -412,8 +448,8 @@ object Transcoder {
                     addAll(listOf("-i", input))
                     addAll(listOf("-map", "0:v:0", "-map", "0:a:0?"))
                     addAll(listOf("-vf", filters))
-                    addAll(x264Args(VIDEO_CRF, maxrate, bufsize))
-                    addAll(AUDIO_ARGS)
+                    addAll(x264Args(quality.videoCrf, maxrate, bufsize, quality.preset))
+                    addAll(audioArgs(quality.audioKbps))
                     addAll(listOf("-map_metadata", "-1", "-movflags", "+faststart"))
                     add(outFile.absolutePath)
                 }
@@ -422,7 +458,7 @@ object Transcoder {
                     onProgress(((startUs + p * lenUs) / totalUs).coerceIn(0f, 1f), index, starts.size)
                 }
             }
-            parts += verifyPart(outFile, index, lenUs / 1000)
+            parts += verifyPart(outFile, index, lenUs / 1000, quality.videoW, quality.videoH, quality)
         }
         onProgress(1f, starts.size, starts.size)
         return parts
@@ -438,6 +474,7 @@ object Transcoder {
         outDir: File,
         baseName: String,
         isCancelled: () -> Boolean,
+        quality: Quality = Quality.OFFLINE,
         onProgress: (Float) -> Unit
     ): PartResult {
         // Decode ourselves so EXIF rotation and the "zoom into text" crop apply, then
@@ -449,13 +486,13 @@ object Transcoder {
             png.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             outFile.delete()
-            encodeUnderStatusLimit(outFile, IMAGE_SECONDS.toDouble(), PHOTO_MAXRATE_KBPS) { maxrate ->
-                val bufsize = PHOTO_BUFSIZE_KBPS * maxrate / PHOTO_MAXRATE_KBPS
+            encodeUnderStatusLimit(outFile, IMAGE_SECONDS.toDouble(), quality.photoMaxrate, quality.limitKbps) { maxrate ->
+                val bufsize = quality.photoBufsize * maxrate / quality.photoMaxrate
                 val args = buildList {
                     addAll(listOf("-hide_banner", "-y"))
                     addAll(listOf("-loop", "1", "-framerate", "30", "-t", "$IMAGE_SECONDS", "-i", png.absolutePath))
-                    addAll(listOf("-vf", frameFilter(fill) + ",format=yuv420p"))
-                    addAll(x264Args(PHOTO_CRF, maxrate, bufsize))
+                    addAll(listOf("-vf", frameFilter(fill, OUT_W, OUT_H) + ",format=yuv420p"))
+                    addAll(x264Args(quality.photoCrf, maxrate, bufsize, quality.preset))
                     addAll(listOf("-an", "-map_metadata", "-1", "-movflags", "+faststart"))
                     add(outFile.absolutePath)
                 }
@@ -469,7 +506,7 @@ object Transcoder {
             png.delete()
         }
         onProgress(1f)
-        return verifyPart(outFile, 1, IMAGE_SECONDS * 1000L)
+        return verifyPart(outFile, 1, IMAGE_SECONDS * 1000L, OUT_W, OUT_H, quality)
     }
 
     /** Decodes an image upright (EXIF applied), optionally cropped to the text band. */
@@ -549,7 +586,7 @@ object Transcoder {
         return -1
     }
 
-    private fun verifyPart(file: File, index: Int, expectedMs: Long): PartResult {
+    private fun verifyPart(file: File, index: Int, expectedMs: Long, outW: Int, outH: Int, quality: Quality): PartResult {
         try {
             val ex = MediaExtractor()
             try {
@@ -573,14 +610,18 @@ object Transcoder {
                     r.setDataSource(file.absolutePath)
                     r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 }
-                val sizeOk = vw == OUT_W && vh == OUT_H
+                val sizeOk = vw == outW && vh == outH
                 val ms0 = if (durMs > 0) durMs else expectedMs
                 val kbps = if (ms0 > 0) file.length() * 8.0 / ms0 else 0.0
-                val verified = file.length() < MAX_PART_BYTES && sizeOk && vMime == MediaFormat.MIMETYPE_VIDEO_AVC &&
-                    kbps <= STATUS_LIMIT_KBPS
+                val withinLimit = kbps <= quality.limitKbps
+                val verified = file.length() < quality.maxPartBytes && sizeOk && vMime == MediaFormat.MIMETYPE_VIDEO_AVC && withinLimit
                 val ms = if (durMs > 0) durMs else expectedMs
                 val mbps = if (ms > 0) file.length() * 8.0 / ms / 1000.0 else 0.0
-                val safe = if (kbps <= STATUS_LIMIT_KBPS) "Status-safe" else "may be compressed"
+                val safe = when {
+                    !withinLimit -> "may be compressed"
+                    quality == Quality.HD_PLUS -> "HD+"
+                    else -> "Status-safe"
+                }
                 val details = "$vw×$vh · %.2f Mbps · $safe".format(mbps)
                 return PartResult(file, index, ms, file.length(), verified, hasAudio, details)
             } finally {

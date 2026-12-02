@@ -50,6 +50,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,11 +118,14 @@ class QuickShareActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 QuickJob.state.collect { s ->
-                    if (s is Quick.Done && QuickJob.markHandedOff()) {
+                    if (s is Quick.Done && s.hdError == null && QuickJob.markHandedOff()) {
                         QuickShareService.dismissReady(this@QuickShareActivity)
-                        Sharing.shareClips(this@QuickShareActivity, s.clips, toStatus = true)
-                        QuickJob.reset()
-                        finish()
+                        // HD+: the sheet stays up with the forward steps and "Open chat".
+                        if (s.delivery == null) {
+                            Sharing.shareClips(this@QuickShareActivity, s.clips, toStatus = true)
+                            QuickJob.reset()
+                            finish()
+                        }
                     }
                 }
             }
@@ -129,6 +134,9 @@ class QuickShareActivity : ComponentActivity() {
         setContent {
             val state by QuickJob.state.collectAsStateWithLifecycle()
             val offerNotify by notifyOffered
+            // The one-time donate note, checked when the result arrives.
+            var nudge by remember { mutableStateOf(false) }
+            LaunchedEffect(state) { nudge = state is Quick.Done && Donate.shouldNudge(this@QuickShareActivity) }
             StatusClearTheme {
                 BackHandler { leaveRunning() }
                 QuickSheet(
@@ -136,7 +144,12 @@ class QuickShareActivity : ComponentActivity() {
                     offerNotify = offerNotify && (state is Quick.Opening || state is Quick.Working),
                     onAllowNotify = ::requestNotify,
                     onCancel = ::cancelAndClose,
-                    onOptions = ::openFullApp
+                    onOptions = ::openFullApp,
+                    onOpenChat = ::openChatAndClose,
+                    onMakeOffline = ::makeOffline,
+                    nudge = nudge,
+                    onDonate = { Donate.open(this@QuickShareActivity); nudge = false },
+                    onNoDonate = { Donate.setNudged(this@QuickShareActivity); nudge = false }
                 )
             }
         }
@@ -145,6 +158,19 @@ class QuickShareActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         QuickJob.sheetVisible = true
+    }
+
+    /** HD+: open the StatusClear chat, where they forward the clip to My status. */
+    private fun openChatAndClose() {
+        HdPlus.openChat(this, (QuickJob.state.value as? Quick.Done)?.delivery)
+        QuickJob.reset()
+        finish()
+    }
+
+    /** HD+ couldn't send: make the Status-safe version of the same file instead. */
+    private fun makeOffline() {
+        val uri = QuickJob.sourceUri ?: return finish()
+        QuickJob.start(this, uri, QuickJob.sourceType, forceOffline = true)
     }
 
     override fun onPause() {
@@ -213,7 +239,12 @@ private fun QuickSheet(
     offerNotify: Boolean,
     onAllowNotify: () -> Unit,
     onCancel: () -> Unit,
-    onOptions: () -> Unit
+    onOptions: () -> Unit,
+    onOpenChat: () -> Unit,
+    onMakeOffline: () -> Unit,
+    nudge: Boolean = false,
+    onDonate: () -> Unit = {},
+    onNoDonate: () -> Unit = {}
 ) {
     Box(
         Modifier
@@ -244,8 +275,10 @@ private fun QuickSheet(
                 }
                 Spacer(Modifier.height(14.dp))
 
-                when (state) {
-                    is Quick.Failed -> FailedBody(state, onCancel, onOptions)
+                when {
+                    state is Quick.Failed -> FailedBody(state, onCancel, onOptions)
+                    state is Quick.Done && state.hdError != null -> HdFailedBody(state.hdError, onCancel, onMakeOffline)
+                    state is Quick.Done && state.delivery != null -> DeliveredBody(state, onOpenChat, onCancel, nudge, onDonate, onNoDonate)
                     else -> ProgressBody(state, offerNotify, onAllowNotify, onCancel, onOptions)
                 }
             }
@@ -264,7 +297,9 @@ private fun ProgressBody(state: Quick, offerNotify: Boolean, onAllowNotify: () -
     val pct = ((state as? Quick.Working)?.progress ?: 0f).coerceIn(0f, 1f)
     val (title, subtitle) = when (state) {
         is Quick.Opening, is Quick.Idle -> "Getting it ready…" to "Reading your file"
-        is Quick.Working -> "Making it HD for Status" to buildString {
+        is Quick.Working -> if (state.stage != null) {
+            "Sending to your WhatsApp" to "${state.stage} · ${(pct * 100).toInt()}%"
+        } else "Making it HD for Status" to buildString {
             if (state.parts > 1) append("Clip ${state.part} of ${state.parts} · ")
             else append(if (state.isVideo) "Video · " else "Photo · ")
             append("${(pct * 100).toInt()}%")
@@ -322,6 +357,62 @@ private fun ProgressBody(state: Quick, offerNotify: Boolean, onAllowNotify: () -
             TextButton(onClick = onOptions) { Text("More options", color = Palette.Green) }
             OutlinedButton(onClick = onCancel) { Text("Cancel", color = Palette.Text) }
         }
+    }
+}
+
+@Composable
+private fun DeliveredBody(
+    state: Quick.Done, onOpenChat: () -> Unit, onClose: () -> Unit,
+    nudge: Boolean, onDonate: () -> Unit, onNoDonate: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Thumb(state.thumbnail, true, done = true)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Sent to your WhatsApp", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (state.clips.size > 1) "${state.clips.size} HD+ clips in the StatusClear chat" else "In the StatusClear chat, in full HD",
+                fontSize = 14.sp, color = Palette.Muted
+            )
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    ForwardSteps(state.clips.size)
+    Spacer(Modifier.height(14.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onClose) { Text("Close", color = Palette.Muted) }
+        Button(
+            onClick = onOpenChat,
+            colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Color(0xFF04210F))
+        ) { Text("Open chat", fontWeight = FontWeight.SemiBold) }
+    }
+    if (nudge) {
+        Spacer(Modifier.height(12.dp))
+        DonateNudge(onDonate, onNoDonate)
+    }
+}
+
+@Composable
+private fun HdFailedBody(message: String, onClose: () -> Unit, onMakeOffline: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(Icons.Filled.ErrorOutline, null, tint = Palette.Danger, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("HD+ couldn't send it", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+            Spacer(Modifier.height(4.dp))
+            Text(message, fontSize = 14.sp, color = Palette.Muted)
+            Spacer(Modifier.height(6.dp))
+            Text("You can still post a Status-safe version made on your phone.", fontSize = 13.sp, color = Palette.Muted)
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+        OutlinedButton(onClick = onClose) { Text("Close", color = Palette.Text) }
+        Button(
+            onClick = onMakeOffline,
+            colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Color(0xFF04210F))
+        ) { Text("Make offline version", fontWeight = FontWeight.SemiBold) }
     }
 }
 

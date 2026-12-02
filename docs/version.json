@@ -1,0 +1,22 @@
+{
+  "versionCode": 6,
+  "versionName": "1.5",
+  "critical": false,
+  "notes": [
+    "HD+ mode (optional): your video arrives in full HD in WhatsApp, then you forward it to My status with no extra compression",
+    "Status clips up to 90 seconds, so long videos need fewer posts",
+    "Sharper offline videos (720p, more detail at the same size)",
+    "StatusClear now tells you when an update is out"
+  ],
+  "apks": {
+    "arm64-v8a": {
+      "url": "https://github.com/Conqueror102/StatusClear/releases/download/v1.5/StatusClear-arm64-v8a.apk",
+      "sha256": "dfd685dcd314c5106e53419c559f463586440783c00b9dbdf81141fd51eb957b"
+    },
+    "armeabi-v7a": {
+      "url": "https://github.com/Conqueror102/StatusClear/releases/download/v1.5/StatusClear-armeabi-v7a.apk",
+      "sha256": "ca1028e6ac5b05b6b14e91a8f358d5c34e267b58c90476ffa3bd66a864f82b0b"
+    }
+  },
+  "donateUrl": ""
+}

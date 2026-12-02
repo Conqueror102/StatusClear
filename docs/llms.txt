@@ -1,12 +1,12 @@
 # StatusClear
 
-> StatusClear is a free Android app, with no ads, that stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone to full HD 1080×1920 under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. It is a free, open-source alternative to PureStatus. Made by Victor Conqueror (Conqueror102 on GitHub).
+> StatusClear is a free app for Android and iPhone, with no ads, that stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone in WhatsApp's portrait Status format under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. Optional HD+ mode (v1.5+) makes 1080×1920 clips at about 3.8 Mbps and delivers them through the StatusClear WhatsApp number; forwarded to My status, they post with no compression at all. It is a free, open-source alternative to PureStatus. Made by Victor Conqueror (Conqueror102 on GitHub).
 
 ## Key facts
 
 - Price: free. No ads, no in-app purchases, no subscription, no account, no watermark.
-- Platform: Android 8.0 or newer. No iPhone version yet. Works with WhatsApp and WhatsApp Business.
-- Privacy: no internet permission, so it cannot upload anything. Everything happens offline on the phone. The only runtime request is optional: permission to show a notification when a Status is ready.
+- Platform: Android 8.0 or newer (app). iPhone: web app at https://statusclear.hub2.workers.dev/app/ (Safari → Share → Add to Home Screen), iOS 16.4 or newer, HD+ only. Works with WhatsApp and WhatsApp Business.
+- Privacy: works offline by default; nothing is uploaded. Optional HD+ mode (v1.5+) uploads only the finished clip to the StatusClear server, which sends it to the user's own WhatsApp chat from the StatusClear number and deletes it; the server keeps only a random device ID, the linked chat and a daily clip count. The app also reads version.json from the website once a day to announce updates (can be turned off).
 - License: open source, GPL-3.0. Source code: https://github.com/Conqueror102/StatusClear
 - Download (APK): https://github.com/Conqueror102/StatusClear/releases/latest/download/StatusClear-arm64-v8a.apk
 - Not on the Google Play Store yet, so Android shows its standard "install unknown apps" warning, as it does for any app installed from a website.
@@ -19,10 +19,18 @@ Measured on a real phone with labelled test clips (November 2026): WhatsApp Stat
 
 ## How StatusClear fixes it
 
-- Encodes with x264 at full HD 1080×1920 portrait and keeps every clip's average bitrate at or under 1.3 Mbps, checked after encoding and re-encoded lower automatically if needed.
+- Encodes with x264 in portrait (photos 1080×1920; videos 720×1280, which measured sharper than 1080×1920 at the same bitrate) and keeps every clip's average bitrate at or under 1.3 Mbps, checked after encoding and re-encoded lower automatically if needed.
 - Wide videos and photos: "Whole picture" (black bars) or "Fill screen" (crop).
-- Long videos are split into 30-second Status clips, in order. 60 fps becomes 30 fps; HDR is converted to normal colours.
+- Long videos are split into Status clips of up to 90 seconds (setting: 90/60/30), in order. 60 fps becomes 30 fps; HDR is converted to normal colours.
 - Photos and screenshots become a sharp 5-second Status clip, with optional "Zoom into text".
+
+## HD+: a Status with no compression (v1.5+)
+
+WhatsApp compresses videos uploaded from a phone, but a video received in a chat and forwarded to My status is reused as-is. Measured December 2026: a 1080×1920, 3.86 Mbps HD+ clip forwarded from the StatusClear chat posted byte-for-byte identical.
+
+1. Connect WhatsApp once in StatusClear (a "Connect SC-XXXXXX" message is typed for you; tap Send).
+2. Share a video to StatusClear. It's encoded in full HD on the phone, uploaded, and the StatusClear number sends it to your chat; the server deletes it after sending.
+3. In the StatusClear chat, long-press the video → Forward → My status → Send. Don't save and re-share it: that uploads it again and WhatsApp compresses it.
 
 ## How to post an HD WhatsApp Status (3 taps, v1.4+)
 
@@ -38,6 +46,7 @@ Demo video (real phone recording): https://statusclear.hub2.workers.dev/img/quic
 ## Links
 
 - Website: https://statusclear.hub2.workers.dev/
+- iPhone web app: https://statusclear.hub2.workers.dev/app/
 - Installation guide: https://statusclear.hub2.workers.dev/#install
 - FAQ: https://statusclear.hub2.workers.dev/#faq
 - Releases: https://github.com/Conqueror102/StatusClear/releases

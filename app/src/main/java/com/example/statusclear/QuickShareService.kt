@@ -40,9 +40,18 @@ sealed interface Quick {
         val isVideo: Boolean,
         val progress: Float = 0f,
         val part: Int = 1,
-        val parts: Int = 1
+        val parts: Int = 1,
+        /** HD+: set while sending to WhatsApp. */
+        val stage: String? = null
     ) : Quick
-    data class Done(val thumbnail: Bitmap?, val clips: List<Clip>) : Quick
+    data class Done(
+        val thumbnail: Bitmap?,
+        val clips: List<Clip>,
+        /** HD+: delivered to the WhatsApp chat; post WhatsApp's copy. */
+        val delivery: HdPlus.Delivery? = null,
+        /** HD+: made but not sent. */
+        val hdError: String? = null
+    ) : Quick
     data class Failed(val message: String) : Quick
 }
 
@@ -71,13 +80,14 @@ object QuickJob {
     fun markHandedOff() = handedOff.compareAndSet(false, true)
 
     /** Starts a new job (replacing any running one) in the foreground service. */
-    fun start(context: Context, uri: Uri, type: String) {
+    fun start(context: Context, uri: Uri, type: String, forceOffline: Boolean = false) {
         generation.incrementAndGet() // stop a previous job, if any
         sourceUri = uri
         sourceType = type
         val intent = Intent(context, QuickShareService::class.java)
             .setAction(QuickShareService.ACTION_START)
             .setDataAndType(uri, type.ifBlank { null })
+            .putExtra(QuickShareService.EXTRA_OFFLINE, forceOffline)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newRawUri(null, uri)
         _state.value = Quick.Opening
@@ -91,25 +101,47 @@ object QuickJob {
     }
 
     /** Runs the encode on the calling thread. Called by the service. */
-    internal fun run(app: Application, uri: Uri, isVideoHint: Boolean?, onProgress: (Quick.Working) -> Unit): Quick {
+    internal fun run(app: Application, uri: Uri, isVideoHint: Boolean?, forceOffline: Boolean, onProgress: (Quick.Working) -> Unit): Quick {
         val mine = generation.incrementAndGet()
         val stale = { generation.get() != mine }
         handedOff.set(false)
+        Transcoder.partSeconds = Prefs.partSeconds(app)
         return try {
             val video = isVideoHint ?: Transcoder.isVideoUri(app, uri)
                 ?: throw IllegalArgumentException("That file isn't a video or a photo.")
             val info = Transcoder.probeSource(app, uri, video)
             val thumb = Transcoder.loadThumbnail(app, uri, video, maxDim = 240)
+            val hd = !forceOffline && HdPlus.isOn(app)
             // Same settings as the app, using the last "Fit to Status screen" choice.
-            val ready = Screen.Ready(uri, info, thumb, zoomText = false, fill = Prefs.fill(app))
+            val ready = Screen.Ready(uri, info, thumb, zoomText = false, fill = Prefs.fill(app), hdPlus = hd)
             if (stale()) return Quick.Idle
             Quick.Working(thumb, video, parts = info.partCount).also { _state.value = it; onProgress(it) }
-            val clips = makeStatusClips(app, ready, stale) { p, part, total ->
+            val quality = if (hd) Transcoder.Quality.HD_PLUS else Transcoder.Quality.OFFLINE
+            val clips = makeStatusClips(app, ready, stale, quality) { p, part, total ->
                 if (stale()) return@makeStatusClips
                 _state.update { s -> if (s is Quick.Working) s.copy(progress = p, part = part, parts = total) else s }
                 (_state.value as? Quick.Working)?.let(onProgress)
             }
-            if (stale()) Quick.Idle else Quick.Done(thumb, clips).also { _state.value = it }
+            if (stale()) return Quick.Idle
+            if (!hd) return Quick.Done(thumb, clips).also { Donate.recordSuccess(app); _state.value = it }
+
+            // HD+: send to the WhatsApp chat.
+            Quick.Working(thumb, video, progress = 0f, parts = clips.size, stage = "Sending to WhatsApp").also { _state.value = it; onProgress(it) }
+            val delivered = runCatching {
+                HdPlus.deliver(app, clips.map { it.result.file }, stale) { p, label ->
+                    if (stale()) return@deliver
+                    _state.update { s -> if (s is Quick.Working) s.copy(progress = p, stage = label) else s }
+                    (_state.value as? Quick.Working)?.let(onProgress)
+                }
+            }
+            if (stale()) return Quick.Idle
+            delivered.exceptionOrNull()?.let { if (it is Transcoder.CancelledException) throw it }
+            if (delivered.isSuccess) Donate.recordSuccess(app)
+            Quick.Done(
+                thumb, clips,
+                delivery = delivered.getOrNull(),
+                hdError = delivered.exceptionOrNull()?.let { friendlyError(it, "Couldn't send it through HD+.") }
+            ).also { _state.value = it }
         } catch (e: Transcoder.CancelledException) {
             Quick.Idle
         } catch (e: Throwable) {
@@ -148,6 +180,7 @@ class QuickShareService : Service() {
             ACTION_START -> {
                 val uri = intent.data ?: run { stopSelf(); return START_NOT_STICKY }
                 val type = intent.type.orEmpty()
+                val offline = intent.getBooleanExtra(EXTRA_OFFLINE, false)
                 ensureChannels(this)
                 startInForeground(working(null))
                 notificationManager().cancel(NOTIFY_READY)
@@ -157,7 +190,7 @@ class QuickShareService : Service() {
                         type.startsWith("image/") -> false
                         else -> null
                     }
-                    val result = QuickJob.run(application, uri, hint) { w -> updateProgress(w) }
+                    val result = QuickJob.run(application, uri, hint, offline) { w -> updateProgress(w) }
                     if (result is Quick.Idle && QuickJob.isBusy) return@launch // replaced by a newer share
                     ServiceCompat.stopForeground(this@QuickShareService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     if (result is Quick.Done && !QuickJob.sheetVisible) postReady(result)
@@ -195,11 +228,13 @@ class QuickShareService : Service() {
 
     private fun working(w: Quick.Working?) = NotificationCompat.Builder(this, CHANNEL_WORKING)
         .setSmallIcon(R.drawable.ic_notify)
-        .setContentTitle("Making it HD for Status")
+        .setContentTitle(if (w?.stage != null) "Sending to your WhatsApp" else "Making it HD for Status")
         .setContentText(
             when {
                 w == null -> "Getting it ready…"
+                w.stage != null -> "${w.stage} · ${(w.progress * 100).toInt()}%"
                 w.parts > 1 -> "Clip ${w.part} of ${w.parts} · ${(w.progress * 100).toInt()}%"
+                HdPlus.isOn(this) -> "${(w.progress * 100).toInt()}% · then it's sent to your WhatsApp"
                 else -> "${(w.progress * 100).toInt()}% · WhatsApp opens when you come back"
             }
         )
@@ -219,8 +254,21 @@ class QuickShareService : Service() {
         if (!canNotify(this)) return
         val n = NotificationCompat.Builder(this, CHANNEL_READY)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle("Your Status is ready")
-            .setContentText(if (done.clips.size > 1) "${done.clips.size} HD clips · tap to post" else "Tap to post it to WhatsApp")
+            .setContentTitle(
+                when {
+                    done.delivery != null -> "Your HD video is in WhatsApp"
+                    done.hdError != null -> "Couldn't send it through HD+"
+                    else -> "Your Status is ready"
+                }
+            )
+            .setContentText(
+                when {
+                    done.delivery != null -> "Forward it from the chat to My status"
+                    done.hdError != null -> done.hdError
+                    done.clips.size > 1 -> "${done.clips.size} HD clips · tap to post"
+                    else -> "Tap to post it to WhatsApp"
+                }
+            )
             .setLargeIcon(done.thumbnail)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -248,6 +296,7 @@ class QuickShareService : Service() {
         const val ACTION_START = "com.example.statusclear.quick.START"
         const val ACTION_CANCEL = "com.example.statusclear.quick.CANCEL"
         const val ACTION_RESUME = "com.example.statusclear.quick.RESUME"
+        const val EXTRA_OFFLINE = "offline"
         const val NOTIFY_WORKING = 41
         const val NOTIFY_READY = 42
         private const val CHANNEL_WORKING = "working"

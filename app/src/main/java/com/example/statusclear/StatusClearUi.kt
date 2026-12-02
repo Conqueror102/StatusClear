@@ -128,12 +128,34 @@ class UiActions(
     val shareAll: (List<Clip>) -> Unit,
     val shareClip: (Clip) -> Unit,
     val playClip: (Clip) -> Unit,
-    /** Installed version, e.g. "1.4". */
+    /** Installed version, e.g. "1.5". */
     val version: String = "",
-    /** Show the "it's been a while, check for a new version" card. */
-    val updateReminder: Boolean = false,
     val checkUpdates: () -> Unit = {},
-    val snoozeUpdates: () -> Unit = {}
+    // Update notice
+    val update: UpdateUi = UpdateUi(),
+    val updateNow: () -> Unit = {},
+    val updateLater: () -> Unit = {},
+    val whatsNew: Boolean = false,
+    val closeWhatsNew: () -> Unit = {},
+    // HD+
+    val hd: HdUi = HdUi(),
+    val connectHd: () -> Unit = {},
+    val openHdWhatsApp: () -> Unit = {},
+    val cancelHd: () -> Unit = {},
+    val setHdEnabled: (Boolean) -> Unit = {},
+    val disconnectHd: () -> Unit = {},
+    /** HD+ Done screen: posting state (null = not started). */
+    val openChat: (HdPlus.Delivery?) -> Unit = {},
+    // Settings
+    val partSeconds: Int = 90,
+    val setPartSeconds: (Int) -> Unit = {},
+    val autoUpdate: Boolean = true,
+    val setAutoUpdate: (Boolean) -> Unit = {},
+    // Donations (shown only while the website has a donate link)
+    val donateOn: Boolean = false,
+    val openDonate: () -> Unit = {},
+    val donateNudge: Boolean = false,
+    val dismissDonateNudge: () -> Unit = {}
 )
 
 // ---------------------------------------------------------------- root
@@ -184,7 +206,7 @@ fun StatusClearApp(state: UiState, vm: StatusViewModel, actions: UiActions) {
                         onClick = vm::start
                     )
                 }
-                is Screen.Done -> BottomAction {
+                is Screen.Done -> if (screen.delivery == null && screen.hdError == null) BottomAction {
                     PrimaryButton(
                         text = if (screen.clips.size > 1) "Share all ${screen.clips.size} to WhatsApp" else "Share to WhatsApp",
                         icon = Icons.Filled.Share,
@@ -208,9 +230,9 @@ fun StatusClearApp(state: UiState, vm: StatusViewModel, actions: UiActions) {
                 when (s) {
                     Screen.Home -> HomeScreen(actions)
                     Screen.Loading -> CenterBox { CircularProgressIndicator() }
-                    is Screen.Ready -> ReadyScreen(s, vm::setZoomText, vm::setFill, actions)
+                    is Screen.Ready -> ReadyScreen(s, vm::setZoomText, vm::setFill, vm::setHdPlus, actions)
                     is Screen.Working -> WorkingScreen(s) { confirmCancel = true }
-                    is Screen.Done -> DoneScreen(s, actions, vm::retrySave, vm::reset)
+                    is Screen.Done -> DoneScreen(s, actions, vm, vm::retrySave, vm::reset)
                 }
             }
         }
@@ -260,7 +282,8 @@ private fun HomeScreen(actions: UiActions) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Spacer(Modifier.height(4.dp))
-        if (actions.updateReminder) UpdateReminderCard(actions)
+        UpdateCard(actions.update, actions.updateNow, actions.updateLater)
+        if (actions.whatsNew) WhatsNewCard(actions.closeWhatsNew)
         Text("Post a sharp Status,\nnot a blurry one.", fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
         Text(
             "WhatsApp squeezes anything that doesn't fit its limits. We resize it to exactly what it expects, so it stays clear.",
@@ -270,7 +293,7 @@ private fun HomeScreen(actions: UiActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PickTile(
                 Modifier.weight(1f), Icons.Filled.Videocam, "Video",
-                "Long videos are split into 30-second clips", actions.pickVideo
+                "Long videos are split into ${actions.partSeconds}-second clips", actions.pickVideo
             )
             PickTile(
                 Modifier.weight(1f), Icons.Filled.Image, "Photo",
@@ -289,9 +312,13 @@ private fun HomeScreen(actions: UiActions) {
             Text("How it works", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Spacer(Modifier.height(12.dp))
             StepRow(1, "Pick a video or photo", "Here, or faster: in your Gallery tap Share → HD Status.")
-            StepRow(2, "We prepare it", "Right on your phone — nothing is uploaded.")
+            val hdOn = actions.hd.connected && actions.hd.enabled
+            StepRow(2, "We prepare it", if (hdOn) "On your phone, then HD+ sends it to your WhatsApp." else "Right on your phone — nothing is uploaded.")
             StepRow(3, "Post to My status", "WhatsApp opens ready to send. It stays sharp.", last = true)
         }
+        HdPlusCard(actions.hd, actions.connectHd, actions.openHdWhatsApp, actions.cancelHd, actions.setHdEnabled, actions.disconnectHd)
+        SettingsCard(actions.partSeconds, actions.setPartSeconds, actions.autoUpdate, actions.setAutoUpdate, actions.openDonate.takeIf { actions.donateOn })
+        if (actions.donateOn) SupportCard(actions.openDonate)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -299,7 +326,11 @@ private fun HomeScreen(actions: UiActions) {
         ) {
             Icon(Icons.Filled.Lock, null, tint = Palette.Muted, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Private: your files never leave this phone", color = Palette.Muted, fontSize = 12.sp)
+            Text(
+                if (actions.hd.connected && actions.hd.enabled) "HD+ uploads only finished clips, deleted after sending"
+                else "Private: your files never leave this phone",
+                color = Palette.Muted, fontSize = 12.sp
+            )
         }
         Row(
             Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -309,28 +340,6 @@ private fun HomeScreen(actions: UiActions) {
             if (actions.version.isNotBlank()) Text("Version ${actions.version} · ", color = Palette.Muted, fontSize = 12.sp)
             TextButton(onClick = actions.checkUpdates, contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text("Check for updates", fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpdateReminderCard(actions: UiActions) {
-    Surface(color = Palette.GreenDim, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("There may be a newer StatusClear", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "You've had version ${actions.version} for a while. StatusClear never goes online, so it can't check by itself.",
-                color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = actions.checkUpdates,
-                    colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Color(0xFF04210F))
-                ) { Text("Check now", fontWeight = FontWeight.SemiBold) }
-                TextButton(onClick = actions.snoozeUpdates) { Text("Later", color = Palette.Text) }
             }
         }
     }
@@ -361,7 +370,7 @@ private fun PickTile(modifier: Modifier, icon: ImageVector, title: String, subti
 }
 
 @Composable
-private fun StepRow(n: Int, title: String, body: String, last: Boolean = false) {
+internal fun StepRow(n: Int, title: String, body: String, last: Boolean = false) {
     Row(Modifier.padding(bottom = if (last) 0.dp else 14.dp)) {
         Box(
             Modifier.size(26.dp).clip(CircleShape).background(Palette.GreenDim),
@@ -378,7 +387,7 @@ private fun StepRow(n: Int, title: String, body: String, last: Boolean = false) 
 // ---------------------------------------------------------------- ready
 
 @Composable
-private fun ReadyScreen(r: Screen.Ready, onZoom: (Boolean) -> Unit, onFill: (Boolean) -> Unit, actions: UiActions) {
+private fun ReadyScreen(r: Screen.Ready, onZoom: (Boolean) -> Unit, onFill: (Boolean) -> Unit, onHdPlus: (Boolean) -> Unit, actions: UiActions) {
     val preview = remember(r.thumbnail, r.zoomText) {
         val t = r.thumbnail
         if (t != null && r.zoomText && !r.info.isVideo) {
@@ -414,11 +423,31 @@ private fun ReadyScreen(r: Screen.Ready, onZoom: (Boolean) -> Unit, onFill: (Boo
                 Spacer(Modifier.width(10.dp))
                 Text(
                     if (r.info.isVideo) {
-                        if (r.info.partCount > 1) "Becomes ${r.info.partCount} HD clips of up to 30 s — WhatsApp's Status limit."
+                        if (r.info.partCount > 1) "Becomes ${r.info.partCount} HD clips of up to ${actions.partSeconds} s each."
                         else "Becomes 1 HD clip, ready for Status."
                     } else "Becomes a sharp 5-second HD clip — photos stay crisper this way than as images.",
                     fontSize = 14.sp, lineHeight = 19.sp
                 )
+            }
+        }
+        if (actions.hd.connected) {
+            SectionCard(Modifier.clickable { onHdPlus(!r.hdPlus) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.AutoAwesome, null, tint = if (r.hdPlus) Palette.Green else Palette.Muted)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Send with HD+", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (r.hdPlus) "Full HD, delivered to your WhatsApp chat" else "Off: made on your phone only (Status-safe)",
+                            color = Palette.Muted, fontSize = 13.sp
+                        )
+                    }
+                    Switch(
+                        checked = r.hdPlus,
+                        onCheckedChange = onHdPlus,
+                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.Green)
+                    )
+                }
             }
         }
         if (needsFrame) {
@@ -517,14 +546,16 @@ private fun WorkingScreen(w: Screen.Working, onCancel: () -> Unit) {
         Text(
             when {
                 w.cancelling -> "Stopping…"
+                w.stage != null -> w.stage
                 w.parts > 1 -> "Preparing clip ${w.part} of ${w.parts}"
                 else -> "Preparing your Status"
             },
-            fontSize = 20.sp, fontWeight = FontWeight.SemiBold
+            fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Keep StatusClear open. Everything happens on your phone, so it can take a minute for long videos.",
+            if (w.stage != null) "Uploading the finished clip. It arrives in the StatusClear chat in WhatsApp."
+            else "Keep StatusClear open. Everything happens on your phone, so it can take a minute for long videos.",
             color = Palette.Muted, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 20.sp
         )
         Spacer(Modifier.height(32.dp))
@@ -539,8 +570,8 @@ private fun WorkingScreen(w: Screen.Working, onCancel: () -> Unit) {
 // ---------------------------------------------------------------- done
 
 @Composable
-private fun DoneScreen(d: Screen.Done, actions: UiActions, onRetrySave: () -> Unit, onNew: () -> Unit) {
-    var showHelp by rememberSaveable { mutableStateOf(true) }
+private fun DoneScreen(d: Screen.Done, actions: UiActions, vm: StatusViewModel, onRetrySave: () -> Unit, onNew: () -> Unit) {
+    var showHelp by rememberSaveable { mutableStateOf(d.delivery == null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -565,15 +596,22 @@ private fun DoneScreen(d: Screen.Done, actions: UiActions, onRetrySave: () -> Un
         if (!d.allSaved) {
             OutlinedButton(onClick = onRetrySave, modifier = Modifier.fillMaxWidth()) { Text("Try saving to Gallery again") }
         }
+        d.delivery?.let { delivery ->
+            HdDeliveredCard(d.clips.size) { actions.openChat(delivery) }
+        }
+        d.hdError?.let { HdFailedCard(it, vm::retryDeliver, vm::makeOffline) }
 
+        val hd = d.delivery != null || d.hdError != null
         if (d.clips.size > 1) {
             Text("Post them in this order", color = Palette.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            d.clips.forEachIndexed { i, clip -> ClipRow(i, d.clips.size, clip, actions) }
+            // HD+ clips are too big to post from the phone (WhatsApp would squeeze them),
+            // so they're posted from WhatsApp's own copy instead.
+            d.clips.forEachIndexed { i, clip -> ClipRow(i, d.clips.size, clip, actions, canShare = !hd) }
         }
 
-        SectionCard {
+        if (!hd) SectionCard {
             Row(
                 Modifier.fillMaxWidth().clickable { showHelp = !showHelp },
                 verticalAlignment = Alignment.CenterVertically
@@ -584,12 +622,13 @@ private fun DoneScreen(d: Screen.Done, actions: UiActions, onRetrySave: () -> Un
             AnimatedVisibility(showHelp) {
                 Column(Modifier.padding(top = 14.dp)) {
                     StepRow(1, "Tap Share to WhatsApp", "Pick My status, or send it to yourself first.")
-                    StepRow(2, "Turn on HD", "If WhatsApp shows an HD button, tap it before sending.")
+                    StepRow(2, "Turn on HD", "In WhatsApp: Settings › Storage and data › Media upload quality › HD. Also tap the HD button if it shows.")
                     StepRow(3, "Don't trim or edit in WhatsApp", "Any edit makes WhatsApp compress it again.")
                     StepRow(4, "Post from your phone", "WhatsApp on a computer can't post HD Status.", last = true)
                 }
             }
         }
+        if (actions.donateNudge) DonateNudge(actions.openDonate, actions.dismissDonateNudge)
         TextButton(onClick = onNew, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Make another")
         }
@@ -598,7 +637,7 @@ private fun DoneScreen(d: Screen.Done, actions: UiActions, onRetrySave: () -> Un
 }
 
 @Composable
-private fun ClipRow(i: Int, total: Int, clip: Clip, actions: UiActions) {
+private fun ClipRow(i: Int, total: Int, clip: Clip, actions: UiActions, canShare: Boolean = true) {
     Surface(
         onClick = { actions.playClip(clip) },
         shape = RoundedCornerShape(18.dp),
@@ -631,7 +670,7 @@ private fun ClipRow(i: Int, total: Int, clip: Clip, actions: UiActions) {
                     color = if (clip.result.verified) Palette.Green else Palette.Muted, fontSize = 12.sp
                 )
             }
-            FilledTonalIconButton(
+            if (canShare) FilledTonalIconButton(
                 onClick = { actions.shareClip(clip) },
                 colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Palette.GreenDim, contentColor = Palette.Green)
             ) { Icon(Icons.Filled.Share, "Share clip ${i + 1}") }
@@ -660,7 +699,7 @@ private fun ErrorBanner(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
@@ -672,7 +711,7 @@ private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -
 }
 
 @Composable
-private fun Chip(text: String) {
+internal fun Chip(text: String) {
     Text(
         text,
         Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.CardHi).padding(horizontal = 10.dp, vertical = 5.dp),

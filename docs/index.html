@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StatusClear: Fix Blurry WhatsApp Status in HD. Free, No Ads</title>
-<meta name="description" content="Stop WhatsApp from blurring your Status. StatusClear is a free Android app with no ads that posts your videos and photos in full HD. A free PureStatus alternative, open source, no account.">
+<title>StatusClear: Fix Blurry WhatsApp Status in HD. Android &amp; iPhone. Free, No Ads</title>
+<meta name="description" content="Stop WhatsApp from blurring your Status. StatusClear is free, with no ads, for Android and iPhone. With HD+, your Status posts in full HD with no compression. A free PureStatus alternative, open source.">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Victor Conqueror">
 <meta name="google-site-verification" content="wbZkyCFkX1iE5t-81YiZS6F9aIOFfS7QkpW_TlowWdw" />
@@ -15,7 +15,7 @@
 <meta property="og:site_name" content="StatusClear">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="StatusClear: post a sharp WhatsApp Status, not a blurry one">
-<meta property="og:description" content="Free Android app with no ads. Keeps your WhatsApp Status videos and photos in full HD. A free PureStatus alternative. Open source, no account, nothing uploaded.">
+<meta property="og:description" content="Free, no ads, for Android and iPhone. With HD+, WhatsApp posts your Status in full HD with no compression. A free PureStatus alternative. Open source.">
 <meta property="og:image" content="https://statusclear.hub2.workers.dev/img/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 <meta property="og:url" content="https://statusclear.hub2.workers.dev/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="StatusClear: fix blurry WhatsApp Status. Free, no ads">
-<meta name="twitter:description" content="Free Android app that posts your WhatsApp Status in full HD. No ads, no account, open source. A free PureStatus alternative.">
+<meta name="twitter:description" content="Post your WhatsApp Status in full HD, with no compression. Android and iPhone. Free, no ads, open source. A free PureStatus alternative.">
 <meta name="twitter:image" content="https://statusclear.hub2.workers.dev/img/og.png?v=2">
 <script type="application/ld+json">
 {
@@ -47,7 +47,7 @@
       "@id": "https://statusclear.hub2.workers.dev/#website",
       "url": "https://statusclear.hub2.workers.dev/",
       "name": "StatusClear",
-      "description": "Free, ad-free Android app that keeps WhatsApp Status videos and photos sharp.",
+      "description": "Free, ad-free app for Android and iPhone that keeps WhatsApp Status videos and photos sharp.",
       "inLanguage": "en",
       "creator": { "@id": "https://statusclear.hub2.workers.dev/#creator" },
       "publisher": { "@id": "https://statusclear.hub2.workers.dev/#creator" }
@@ -57,12 +57,12 @@
       "@id": "https://statusclear.hub2.workers.dev/#app",
       "name": "StatusClear",
       "alternateName": "StatusClear: HD WhatsApp Status",
-      "description": "StatusClear stops WhatsApp from blurring your Status. It re-encodes videos and photos to full HD 1080×1920 under WhatsApp Status's ~1.4 Mbps re-compression limit, on your phone, so WhatsApp posts them untouched. Free, no ads, no account, open source. A free alternative to PureStatus.",
+      "description": "StatusClear stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone in WhatsApp's portrait Status format (photos 1080×1920, videos 720×1280 for more detail per pixel) under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. With the optional HD+ mode, clips are made at 1080×1920 and about 3.8 Mbps and delivered through the StatusClear WhatsApp number; forwarded to My status, they post with no compression at all. Also available for iPhone as a web app. Free, no ads, open source. A free alternative to PureStatus.",
       "url": "https://statusclear.hub2.workers.dev/",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Video editor",
-      "operatingSystem": "Android 8.0 or newer",
-      "softwareVersion": "1.4",
+      "operatingSystem": "Android 8.0 or newer; iOS 16.4 or newer (web app)",
+      "softwareVersion": "1.5",
       "fileSize": "35MB",
       "downloadUrl": "https://github.com/Conqueror102/StatusClear/releases/latest/download/StatusClear-arm64-v8a.apk",
       "installUrl": "https://statusclear.hub2.workers.dev/#install",
@@ -71,13 +71,15 @@
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "featureList": [
         "Posts WhatsApp Status videos and photos in full HD 1080×1920",
+        "HD+: your Status posts with no compression, at about 3× the usual quality, delivered through the StatusClear WhatsApp number",
+        "iPhone web app: add it to your Home Screen from statusclear.hub2.workers.dev/app/",
         "Share straight from your Gallery: Share, HD Status, Send. No need to open the app",
         "Keeps working in the background and notifies you when your Status is ready",
         "Keeps every clip under WhatsApp Status's ~1.4 Mbps limit and checks it before sharing",
-        "Splits long videos into 30-second Status clips in order",
+        "Splits long videos into Status clips of up to 90 seconds, in order",
         "Turns photos and screenshots into a sharp 5-second Status",
         "Free, with no ads, no in-app purchases and no account",
-        "Works offline: no internet access at all, nothing is uploaded",
+        "Works offline by default: nothing is uploaded unless you turn on the optional HD+ mode",
         "Open source under GPL-3.0"
       ],
       "screenshot": [
@@ -128,7 +130,7 @@
         {
           "@type": "Question",
           "name": "Is StatusClear safe?",
-          "acceptedAnswer": { "@type": "Answer", "text": "StatusClear has no internet access, so it cannot upload your files. The only thing it may ask is to show a notification when your Status is ready, and you can say no. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install." }
+          "acceptedAnswer": { "@type": "Answer", "text": "By default StatusClear works offline and uploads nothing. Only if you turn on the optional HD+ mode does it upload the finished clip (never your original) to our server, which sends it to your own WhatsApp chat and then deletes it. It also checks our website once a day for updates, sending nothing about you; you can switch that off. The same check can show a donate link, which you're free to ignore. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install." }
         },
         {
           "@type": "Question",
@@ -139,6 +141,16 @@
           "@type": "Question",
           "name": "Does StatusClear work with WhatsApp Business?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. If WhatsApp isn't installed but WhatsApp Business is, StatusClear shares straight to it." }
+        },
+        {
+          "@type": "Question",
+          "name": "What is HD+?",
+          "acceptedAnswer": { "@type": "Answer", "text": "HD+ is an optional mode for a Status with no compression at all. WhatsApp squeezes every video you upload from your phone, but it does not squeeze a video someone sends you. With HD+, StatusClear makes your clip in full HD 1080×1920 at about 3× the usual quality, and the StatusClear WhatsApp number sends it to your own chat. You long-press it, tap Forward and choose My status. Forwarding reuses the same file, so your Status posts exactly as StatusClear made it." }
+        },
+        {
+          "@type": "Question",
+          "name": "Is there an iPhone version?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. On your iPhone, open statusclear.hub2.workers.dev/app/ in Safari, tap Share, then Add to Home Screen. It works like an app and uses HD+, so your Status posts in full HD with no compression. It needs iOS 16.4 or newer." }
         },
         {
           "@type": "Question",
@@ -276,8 +288,9 @@
   .panel::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(to right, var(--dark-line) 1px, transparent 1px); background-size: calc(100% / 6) 100%; pointer-events: none; }
   .panel .wrap { position: relative; }
   .panel .lead { color: var(--on-dark-muted); }
-  .chart-layout { display: grid; grid-template-columns: .9fr 1.1fr; gap: 60px; align-items: center; }
-  .chart-layout h2 { margin: 20px 0 22px; }
+  .chart-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; }
+  .chart-layout h2 { margin: 20px 0 22px; text-wrap: initial; }
+  .chart-layout h2 .nw { white-space: nowrap; }
   .chart { background: var(--dark-2); border: 1px solid var(--dark-line); border-radius: 24px; padding: 34px 28px 24px; }
   .bars { position: relative; display: grid; gap: 10px; }
   .bar-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 12px; font-size: 13px; }
@@ -286,6 +299,7 @@
   .fill { height: 100%; border-radius: 8px; }
   .fill.ok { background: var(--green); }
   .fill.bad { background: var(--rose); }
+  .fill.hd { background: linear-gradient(90deg, var(--green), #9bf2bd); }
   .limit { position: absolute; top: -10px; bottom: -6px; border-left: 2px dashed rgba(255,255,255,.8); pointer-events: none; }
   .limit span { position: absolute; top: -24px; left: 8px; white-space: nowrap; font-size: 12px; font-weight: 600; }
   .legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 22px; font-size: 13px; color: var(--on-dark-muted); }
@@ -356,6 +370,30 @@
   .qs-note { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
   .qs-note b { color: var(--body); }
 
+  /* ---------- HD+ ---------- */
+  .hdp { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+  .hdp-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: var(--dark); border-radius: var(--radius); padding: 26px; }
+  .hdp-col { display: grid; gap: 12px; align-content: start; }
+  .hdp-col p { margin: 0; color: var(--on-dark-muted); font-size: 13.5px; }
+  .hdp-tag { justify-self: start; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+  .hdp-tag.bad { background: rgba(255,92,138,.16); color: var(--rose); }
+  .hdp-tag.good { background: rgba(37,211,102,.16); color: var(--green); }
+  .hdp-shot { position: relative; width: 100%; max-width: 230px; aspect-ratio: 9 / 16; border-radius: 18px; overflow: hidden; background: #25103a; }
+  .hdp-shot > svg { display: block; width: 100%; height: 100%; }
+  .hdp-shot span { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+  /* The same picture, the way an over-limit upload comes out: soft, smeared, duller. */
+  .hdp-shot.blur > svg { filter: blur(2.4px) saturate(.8) contrast(.92); transform: scale(1.04); }
+  .ios { margin-top: 28px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 30px; }
+  .ios-text { display: grid; gap: 8px; justify-items: start; }
+  .ios-text p { margin: 0; color: var(--body); max-width: 620px; }
+
+  /* ---------- support ---------- */
+  .support { display: grid; grid-template-columns: auto 1fr auto; gap: 22px; align-items: center; background: var(--green-soft); border-radius: var(--radius); padding: 30px; }
+  .support-ic { width: 52px; height: 52px; border-radius: 16px; background: var(--green); color: var(--green-ink); display: grid; place-items: center; }
+  .support-ic svg { width: 24px; height: 24px; }
+  .support-text { display: grid; gap: 6px; }
+  .support-text p { margin: 0; color: var(--body); }
+
   /* ---------- free alternative ---------- */
   .alt { display: grid; grid-template-columns: .95fr 1.05fr; gap: 60px; align-items: center; }
   .alt h2 em { font-style: normal; background: var(--green); color: var(--green-ink); border-radius: 14px; padding: 0 .16em .04em; }
@@ -401,7 +439,7 @@
   @media (max-width: 1080px) {
     .bento { grid-template-columns: 1fr 1fr; }
     .tile-dark { grid-column: span 2; grid-row: auto; }
-    .chart-layout, .warn-head, .alt, .qs { grid-template-columns: 1fr; gap: 36px; }
+    .chart-layout, .warn-head, .alt, .qs, .hdp { grid-template-columns: 1fr; gap: 36px; }
     .flow { grid-template-columns: repeat(2, 1fr); gap: 30px 20px; }
     .trust { grid-template-columns: repeat(2, 1fr); }
     .float { display: none; }
@@ -445,6 +483,10 @@
     .chart { padding: 30px 16px 20px; }
     .lead { font-size: 17px; }
     .checks { grid-template-columns: 1fr; gap: 10px; }
+    .hdp-compare { padding: 16px; gap: 12px; border-radius: 24px; }
+    .hdp-tag { font-size: 11px; padding: 3px 8px; }
+    .support { grid-template-columns: 1fr; padding: 24px; border-radius: 24px; }
+    .ios { flex-direction: column; align-items: stretch; padding: 22px; border-radius: 24px; }
     .checks li { padding: 18px; border-radius: 18px; }
     .maker { grid-template-columns: 1fr; gap: 16px; padding: 24px; border-radius: 24px; }
     .maker img { width: 64px; height: 64px; }
@@ -462,6 +504,7 @@
     </a>
     <nav class="nav-links" aria-label="Sections">
       <a href="#why">Why it's blurry</a>
+      <a href="#hdplus">HD+</a>
       <a href="#how">How it works</a>
       <a href="#install">Installing</a>
       <a href="#faq">FAQ</a>
@@ -480,26 +523,29 @@
   <div class="hero-box">
     <div class="hero">
       <h1>Post a <span class="word-pill">sharp</span> Status,<br><span class="soft">not a blurry one.</span></h1>
-      <p class="lead">WhatsApp crushes busy Statuses down to <span class="pill pill-rose">360×640</span>. StatusClear prepares yours so they post in <span class="pill pill-ink">1080×1920</span>, right on your phone.</p>
+      <p class="lead">WhatsApp crushes busy Statuses down to <span class="pill pill-rose">360×640</span>. StatusClear prepares yours so they post in <span class="pill pill-ink">1080×1920</span>. With HD+, there's <b style="color:var(--ink)">no compression at all</b>: your Status posts exactly as it was made.</p>
       <div class="hero-ctas">
         <a class="btn btn-green" href="https://github.com/Conqueror102/StatusClear/releases/latest/download/StatusClear-arm64-v8a.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
           Download for Android
         </a>
-        <a class="btn btn-light" href="#install">Is it safe to install?</a>
+        <a class="btn btn-dark" href="/app/">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.39-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
+          Get it for iPhone
+        </a>
       </div>
-      <a class="new-line" href="#quick"><span class="pill-new">New</span>Share from your Gallery &rarr; HD Status. That's it.</a>
+      <a class="new-line" href="#hdplus"><span class="pill-new">New</span>HD+: your Status with no compression. Now on iPhone too.</a>
       <div class="proof">
         <span class="dl-count"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg><b class="tnum" data-downloads>—</b>&nbsp;<span data-downloads-word>downloads</span></span>
         <span class="sep"></span><span><b data-version>Latest</b> version</span>
         <span class="sep"></span><span><b>Free</b>, no ads</span>
-        <span class="sep"></span><span>Android 8.0+</span>
+        <span class="sep"></span><span>Android 8.0+ &amp; iPhone</span>
         <span class="sep"></span><span data-size>about 35 MB</span>
       </div>
     </div>
     <div class="phones" aria-hidden="true">
       <div class="float f1"><span class="ic" style="background:var(--green-soft)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#12a150" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span><div><b>Status-safe</b><span>under WhatsApp's limit</span></div></div>
-      <div class="float f2"><span class="ic" style="background:#ffe3ec"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e8336a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><div><b>0 uploads</b><span>works fully offline</span></div></div>
+      <div class="float f2"><span class="ic" style="background:#ffe3ec"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e8336a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9z"/></svg></span><div><b>HD+: 0% compression</b><span>posts exactly as made</span></div></div>
       <div class="phone p1"><img src="img/home.webp" alt="" width="540" height="1212"></div>
       <div class="phone p2"><img src="img/preview.webp" alt="" width="540" height="1212"></div>
       <div class="phone p3"><img src="img/done.webp" alt="" width="540" height="1212"></div>
@@ -522,6 +568,7 @@
           <div class="meter" aria-label="Resolution after posting">
             <div class="meter-row"><span>Over the limit</span><div class="meter-bar"><i style="width:33%;background:var(--rose)"></i><em>360×640</em></div></div>
             <div class="meter-row"><span>StatusClear</span><div class="meter-bar"><i style="width:100%;background:var(--green)"></i><em style="color:var(--green-ink)">1080×1920 · full HD</em></div></div>
+            <div class="meter-row"><span>HD+</span><div class="meter-bar"><i style="width:100%;background:linear-gradient(90deg,var(--green),#9bf2bd)"></i><em style="color:var(--green-ink)">1080×1920 · 3× detail · no compression</em></div></div>
           </div>
         </div>
         <div class="tile tile-green reveal">
@@ -533,7 +580,7 @@
           <div class="num tnum">9<span class="sym">×</span></div>
         </div>
         <div class="tile tile-line reveal">
-          <p class="label">Accounts, ads, trackers or uploads. Everything happens on your phone.</p>
+          <p class="label">Accounts, ads or trackers. Offline by default; HD+ sends only the finished clip, then deletes it.</p>
           <div class="num tnum">0</div>
         </div>
         <div class="tile tile-soft reveal">
@@ -551,18 +598,78 @@
         <div class="chart-layout">
           <div class="reveal">
             <span class="badge badge-dark"><span class="dot"></span>Real test, real phone</span>
-            <h2>Why your WhatsApp<br>Status gets blurry</h2>
+            <h2><span class="nw">Why your WhatsApp</span><br>Status gets blurry</h2>
             <p class="lead">We posted labelled test clips at different quality levels and checked what WhatsApp did to each one. Under about 1.4 Mbps, Status left them untouched. Above it, every clip was crushed to 360×640. StatusClear keeps every clip under 1.3 Mbps, and checks it before you share.</p>
+            <p class="lead" style="margin-top:16px">The limit only applies to videos <b style="color:var(--on-dark)">uploaded from your phone</b>. A video forwarded from a chat isn't squeezed again, which is what HD+ uses: our 3.86 Mbps clip posted untouched, at nearly 3× the limit.</p>
           </div>
           <div class="chart reveal">
             <div class="bars" id="bars"></div>
             <div class="legend">
               <span><i style="background:var(--green)"></i>Posted untouched, full HD</span>
+              <span><i style="background:linear-gradient(90deg,var(--green),#9bf2bd)"></i>HD+ (forwarded): untouched</span>
               <span><i style="background:var(--rose)"></i>Crushed to 360×640</span>
             </div>
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- HD+ (v1.5) -->
+  <section id="hdplus" aria-labelledby="hdplus-title">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="badge"><span class="dot"></span>New in v1.5 · HD+</span>
+        <h2 id="hdplus-title">Your Status, exactly<br>as you made it.</h2>
+        <p class="lead">WhatsApp squeezes every video you upload from your phone. It doesn't squeeze a video someone sends you. So with HD+, StatusClear's WhatsApp number sends your video to you, and you forward it to your Status. No compression, at about 3× the quality.</p>
+      </div>
+      <div class="hdp">
+        <div class="hdp-compare reveal" aria-label="Quality comparison">
+          <div class="hdp-col">
+            <span class="hdp-tag bad">Uploaded from your phone</span>
+            <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1b5a"/><stop offset=".45" stop-color="#e2557c"/><stop offset=".72" stop-color="#ffb36b"/></linearGradient>
+            <symbol id="scene" viewBox="0 0 180 320">
+              <rect width="180" height="320" fill="url(#sky)"/>
+              <g fill="#fff" opacity=".85"><circle cx="22" cy="30" r=".9"/><circle cx="60" cy="18" r=".7"/><circle cx="118" cy="40" r=".8"/><circle cx="150" cy="22" r=".6"/><circle cx="96" cy="62" r=".6"/><circle cx="38" cy="74" r=".5"/></g>
+              <circle cx="120" cy="170" r="30" fill="#ffe08a"/>
+              <path d="M0 200 L40 160 L70 185 L105 145 L140 182 L180 158 V320 H0z" fill="#7a2f63"/>
+              <path d="M0 226 L52 196 L92 220 L130 192 L180 214 V320 H0z" fill="#4b1d4f"/>
+              <rect y="236" width="180" height="84" fill="#25103a"/>
+              <g stroke="#ffd7a1" stroke-width=".8" opacity=".7"><path d="M98 250h44M106 258h28M112 266h16"/></g>
+              <g fill="none" stroke="#25103a" stroke-width="1.2" stroke-linecap="round"><path d="M40 110q4-4 8 0q4-4 8 0"/><path d="M62 96q3-3 6 0q3-3 6 0"/></g>
+              <path d="M30 236 C 33 200, 31 175, 36 150" stroke="#1a0b2b" stroke-width="3" fill="none"/>
+              <g fill="#1a0b2b"><path d="M36 150 q-22 -2 -30 12 q16 -10 30 -8z"/><path d="M36 150 q20 -8 32 4 q-16 -6 -32 0z"/><path d="M36 150 q-8 -18 4 -30 q-2 16 -4 30z"/><path d="M36 150 q16 4 22 20 q-10 -14 -22 -16z"/></g>
+              <text x="90" y="292" text-anchor="middle" font-family="Geist, system-ui, sans-serif" font-size="15" font-weight="600" fill="#fff">Sunday evenings 🌅</text>
+              <text x="90" y="308" text-anchor="middle" font-family="Geist, system-ui, sans-serif" font-size="8" fill="#ffd7a1">Lekki · 6:42 PM</text>
+            </symbol>
+          </defs>
+        </svg>
+            <div class="hdp-shot blur"><svg viewBox="0 0 180 320"><use href="#scene"/></svg><span>360×640</span></div>
+            <p>Over ~1.4 Mbps, WhatsApp re-encodes it and shrinks it.</p>
+          </div>
+          <div class="hdp-col">
+            <span class="hdp-tag good">Forwarded with HD+</span>
+            <div class="hdp-shot sharp"><svg viewBox="0 0 180 320"><use href="#scene"/></svg><span>1080×1920</span></div>
+            <p>~3.8 Mbps, posted byte-for-byte as StatusClear made it.</p>
+          </div>
+        </div>
+        <ol class="qs-steps reveal" style="margin:0">
+          <li><b>Connect WhatsApp once</b><span>Tap Connect, then Send. A message with your code is already typed for you.</span></li>
+          <li><b>Share your video to StatusClear</b><span>It's made full HD on your phone, then arrives in the StatusClear chat a moment later.</span></li>
+          <li><b>Long-press it &rarr; Forward &rarr; My status</b><span>Forwarding reuses the same file, so nothing is compressed. Don't save and re-share it: that uploads it again.</span></li>
+        </ol>
+      </div>
+      <div class="ios reveal">
+        <div class="ios-text">
+          <span class="badge"><span class="dot"></span>Now on iPhone</span>
+          <h3>StatusClear for iPhone</h3>
+          <p>HD+ works the same on iPhone. Open the link in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. It opens like an app, with its own icon. Needs iOS 16.4 or newer.</p>
+        </div>
+        <a class="btn btn-dark" href="/app/"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.39-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>Get it for iPhone</a>
+      </div>
+      <p class="qs-note" style="text-align:center">HD+ is optional and free, with a daily clip limit. Only the finished clip is uploaded (never your original), and it's deleted after sending.</p>
     </div>
   </section>
 
@@ -638,7 +745,7 @@
           <li><b>No ads, ever</b><span>Nothing to watch or skip before your Status is ready.</span></li>
           <li><b>No account</b><span>Open it and use it. No sign-up, no email, no login.</span></li>
           <li><b>No watermark</b><span>Your Status shows your video, not our logo.</span></li>
-          <li><b>Works offline</b><span>Everything happens on your phone. Nothing is uploaded.</span></li>
+          <li><b>Android and iPhone</b><span>An app for Android, and a Home Screen app for iPhone. Both free.</span></li>
           <li><b>Open source</b><span>Every line of code is public on GitHub, under GPL-3.0.</span></li>
         </ul>
       </div>
@@ -682,7 +789,7 @@
           <div class="trust-card hero-card reveal">
             <span class="ic"><svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M3 3l18 18"/></svg></span>
             <h3>It can't upload your files</h3>
-            <p>StatusClear has no internet access at all. The only thing it may ask is to show a notification when your Status is ready, and you can say no. Check it yourself: Settings › Apps › StatusClear › Permissions.</p>
+            <p>StatusClear works offline unless you turn on HD+, which uploads only the finished clip so our WhatsApp number can send it back to you in full HD; it is deleted after sending. It also reads a small version file from this website once a day to tell you about updates (you can turn that off); that file can also switch on a donate link. Nothing about you is ever sent. Check its permissions yourself: Settings › Apps › StatusClear › Permissions.</p>
           </div>
           <div class="trust-card reveal">
             <span class="ic"><svg viewBox="0 0 24 24"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg></span>
@@ -720,14 +827,29 @@
         <details><summary>How do I post a WhatsApp Status in HD without losing quality?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Install StatusClear (free, Android). In your Gallery, tap Share on the video or photo and choose HD Status. StatusClear prepares it in full HD and opens WhatsApp straight on the Status screen: tap Send. You can switch apps while it works; a notification tells you when it's ready. Don't trim, crop or add text inside WhatsApp afterwards, because any edit makes WhatsApp re-encode it.</p></details>
         <details><summary>Is there a free alternative to PureStatus?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes. StatusClear does the same job of keeping WhatsApp Status videos and photos sharp, and it is completely free: no ads, no in-app purchases, no account and no watermark. It is open source and works offline on Android 8.0 or newer. StatusClear is an independent project and is not affiliated with PureStatus.</p></details>
         <details><summary>Is StatusClear really free? Does it have ads?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes, it is free, and there are no ads, no subscription, no in-app purchases and no account. It is open source under the GPL-3.0 license.</p></details>
-        <details><summary>Is StatusClear safe?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>StatusClear has no internet access, so it cannot upload your files. The only thing it may ask is to show a notification when your Status is ready, and you can say no. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install.</p></details>
+        <details><summary>Is StatusClear safe?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>By default StatusClear works offline and uploads nothing. Only if you turn on the optional HD+ mode does it upload the finished clip (never your original) to our server, which sends it to your own WhatsApp chat and then deletes it. It also checks our website once a day for updates, sending nothing about you; you can switch that off. The same check can show a donate link, which you're free to ignore. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install.</p></details>
         <details><summary>Why isn't StatusClear on the Play Store?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Not yet. Until then you install it from statusclear.hub2.workers.dev, which is why Android shows the unknown apps warning. Android shows that warning for every app installed from a website. Every update is signed with the same key, so new versions install cleanly over the old one.</p></details>
         <details><summary>Which download do I need?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Almost every phone from the last 7+ years needs the standard version, which is what the green button downloads. If your phone says “App not installed”, try the <a href="https://github.com/Conqueror102/StatusClear/releases/latest/download/StatusClear-armeabi-v7a.apk" style="text-decoration:underline">32-bit version for older phones</a>. All versions are on the <a href="https://github.com/Conqueror102/StatusClear/releases" target="_blank" rel="noopener" style="text-decoration:underline">releases page</a>.</p></details>
         <details><summary>Play Protect asked to scan the app. Is that a problem?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>No. Some phones ask to scan apps that are new to Google. Tap “Scan app” and it will check StatusClear and let it install.</p></details>
         <details><summary>Does StatusClear work with WhatsApp Business?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes. If WhatsApp isn't installed but WhatsApp Business is, StatusClear shares straight to it.</p></details>
         <details><summary>My Status still looks soft. Why?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Don't trim, crop or add text inside WhatsApp after sharing: any edit makes WhatsApp re-encode it. For wide pictures, try “Fill screen” so the picture uses the whole Status screen.</p></details>
-        <details><summary>Is there an iPhone version?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Not yet. StatusClear is Android only for now.</p></details>
+        <details><summary>What is HD+?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>An optional mode for a Status with no compression at all. WhatsApp squeezes every video you upload from your phone, but not a video someone sends you. With HD+, StatusClear makes your clip in full HD at about 3× the usual quality, and the StatusClear WhatsApp number sends it to your own chat. Long-press it, tap Forward and choose My status. Forwarding reuses the same file, so your Status posts exactly as StatusClear made it. Only the finished clip is uploaded, and it's deleted after sending.</p></details>
+        <details><summary>Is there an iPhone version?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes. On your iPhone, open <a href="/app/" style="text-decoration:underline">statusclear.hub2.workers.dev/app</a> in Safari, tap Share, then <b>Add to Home Screen</b>. It works like an app and uses HD+, so your Status posts in full HD with no compression. It needs iOS 16.4 or newer.</p></details>
         <details><summary>Who made StatusClear?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>StatusClear was made by <a href="https://victor-onyemaechi.vercel.app" rel="author" style="text-decoration:underline">Victor Conqueror</a> (<a href="https://github.com/Conqueror102" style="text-decoration:underline">Conqueror102</a> on GitHub), an independent full-stack developer.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- DONATE: shown only while version.json has a donateUrl -->
+  <section id="support" aria-labelledby="support-title" style="padding-top:100px" hidden>
+    <div class="wrap narrow">
+      <div class="support reveal">
+        <span class="support-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.4 1.2 5.4 3.3 2-2.1 3.3-3.3 5.4-3.3 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></span>
+        <div class="support-text">
+          <h3 id="support-title">Keep StatusClear free</h3>
+          <p>StatusClear is free, with no ads and no payment wall, and it stays that way. Donations keep HD+ running: the server and the WhatsApp number that sends your videos. Every gift, big or small, helps keep it working for everyone.</p>
+        </div>
+        <a class="btn btn-green" href="/donate/" data-donate-link>Support StatusClear</a>
       </div>
     </div>
   </section>
@@ -763,6 +885,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
             Download for Android
           </a>
+          <a class="btn btn-light" href="/app/"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.39-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>Get it for iPhone</a>
           <a class="btn btn-light" href="https://github.com/Conqueror102/StatusClear" target="_blank" rel="noopener">
             <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
             Star on GitHub <span class="tnum" style="color:var(--muted)" data-stars></span>
@@ -780,6 +903,7 @@
         </div>
         <div class="foot-links">
           <a href="https://github.com/Conqueror102/StatusClear" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub</a>
+          <a href="/donate/" data-donate-link hidden>Donate</a>
           <a href="https://github.com/Conqueror102/StatusClear/releases" target="_blank" rel="noopener">All releases</a>
           <a href="https://github.com/Conqueror102/StatusClear/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0</a>
         </div>
@@ -790,13 +914,15 @@
 
 <script>
   // ---- What WhatsApp Status did to each test clip (Mbps, whole file). ----
-  var tests = [[1.12, 1], [1.15, 1], [1.27, 1], [1.39, 1], [1.53, 0], [1.56, 0], [2.13, 0], [3.05, 0], [4.03, 0]];
+  // 2 = HD+ clip forwarded from the StatusClear chat (measured untouched at 3.86 Mbps).
+  var tests = [[1.12, 1], [1.15, 1], [1.27, 1], [1.39, 1], [1.53, 0], [1.56, 0], [2.13, 0], [3.05, 0], [4.03, 0], [3.86, 2]];
   var max = 4.2, limit = 1.4, bars = document.getElementById('bars');
   tests.forEach(function (t) {
     var row = document.createElement('div');
     row.className = 'bar-row';
-    row.innerHTML = '<span class="lbl tnum">' + t[0].toFixed(2) + '</span>' +
-      '<div class="track"><div class="fill ' + (t[1] ? 'ok' : 'bad') + '" style="width:' + (t[0] / max * 100) + '%"></div></div>';
+    row.innerHTML = '<span class="lbl tnum">' + (t[1] === 2 ? 'HD+' : t[0].toFixed(2)) + '</span>' +
+      '<div class="track"><div class="fill ' + (t[1] === 2 ? 'hd' : t[1] ? 'ok' : 'bad') + '" style="width:' + (t[0] / max * 100) + '%"></div></div>';
+    if (t[1] === 2) row.style.marginTop = '8px';
     bars.appendChild(row);
   });
   var line = document.createElement('div');
@@ -833,6 +959,16 @@
       });
     }, { threshold: 0.35 }).observe(v);
   })();
+
+  // ---- Donate: shown only while version.json has a donateUrl ----
+  fetch('/version.json', { cache: 'no-cache' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (!j || typeof j.donateUrl !== 'string' || j.donateUrl.indexOf('https://') !== 0) return;
+      document.getElementById('support').hidden = false;
+      document.querySelectorAll('[data-donate-link]').forEach(function (a) { a.hidden = false; });
+    })
+    .catch(function () {});
 
   // ---- Live numbers from GitHub (best effort; the page works without them) ----
   var fmt = new Intl.NumberFormat('en');
