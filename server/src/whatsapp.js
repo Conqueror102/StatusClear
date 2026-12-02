@@ -1,7 +1,8 @@
 // The StatusClear sender: one WhatsApp number logged in through Baileys (as a linked
 // device). It links users who send "Connect SC-XXXXXX" and delivers their HD clips.
 import makeWASocket, {
-    Browsers, BufferJSON, DisconnectReason, fetchLatestBaileysVersion, initAuthCreds,
+    Browsers, BufferJSON, DisconnectReason, fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion, initAuthCreds,
     jidNormalizedUser, makeCacheableSignalKeyStore, proto
 } from 'baileys'
 import { config } from './config.js'
@@ -57,6 +58,8 @@ export class Sender {
         this.number = ''
         this.pairingCode = null
         this.pairingAt = 0
+        /** WhatsApp refused pairing codes for a while (rate-overlimit): don't ask again before this. */
+        this.pairBlockedUntil = 0
         this.registered = false
         this.restartTimer = null
     }
@@ -67,11 +70,19 @@ export class Sender {
         clearTimeout(this.restartTimer)
         const { state, saveCreds } = await useStoreAuthState(this.store)
         this.registered = !!state.creds.registered
-        const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }))
+        // A pairing request stores the number as `me`; if the pairing never finished, Baileys
+        // would try to log in with it and get kicked out. Start the registration over instead.
+        if (!state.creds.registered && state.creds.me) {
+            state.creds.me = undefined
+            state.creds.pairingCode = undefined
+            await saveCreds()
+        }
+        // The live WhatsApp Web version (Baileys' own list lags behind, and old versions can't pair).
+        const { version } = await fetchLatestWaWebVersion().catch(() => fetchLatestBaileysVersion()).catch(() => ({ version: undefined }))
         const sock = makeWASocket({
             version,
             auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, this.log) },
-            logger: this.log.child({ module: 'baileys' }, { level: 'warn' }),
+            logger: this.log.child({ module: 'baileys' }, { level: process.env.BAILEYS_LOG || 'warn' }),
             browser: Browsers.ubuntu('Chrome'),
             markOnlineOnConnect: false,
             syncFullHistory: false,
@@ -130,10 +141,37 @@ export class Sender {
         if (!config.pairPhone) throw new Error('Set PAIR_PHONE first.')
         if (this.status !== 'needs_pairing') throw new Error('The connection is restarting. Reload this page in 10 seconds.')
         if (this.pairingCode && Date.now() - this.pairingAt < 60_000) return this.pairingCode
-        this.pairingCode = await this.sock.requestPairingCode(config.pairPhone)
+        const wait = Math.ceil((this.pairBlockedUntil - Date.now()) / 60_000)
+        if (wait > 0) throw new Error(`WhatsApp is refusing new codes for this number (too many tries). Try again in ${wait} min, once.`)
+
+        // Baileys returns the code without waiting for WhatsApp's answer, so listen for a refusal.
+        const sock = this.sock
+        let onError
+        const refusal = new Promise((resolve) => {
+            onError = (frame) => resolve(frame)
+            sock.ws.on('CB:iq,type:error', onError)
+            setTimeout(() => resolve(null), 5000)
+        })
+        const code = await sock.requestPairingCode(config.pairPhone)
+        const frame = await refusal
+        sock.ws.off('CB:iq,type:error', onError)
+        const err = Array.isArray(frame?.content) ? frame.content.find((c) => c.tag === 'error')?.attrs : null
+        if (err) {
+            sock.authState.creds.me = undefined
+            sock.authState.creds.pairingCode = undefined
+            sock.ev.emit('creds.update', sock.authState.creds)
+            this.pairingCode = null
+            this.log.error({ err }, 'WhatsApp refused the pairing code')
+            if (err.code === '429') {
+                this.pairBlockedUntil = Date.now() + 60 * 60_000
+                throw new Error('WhatsApp is refusing new codes for this number (too many tries). Wait 1 hour, then reload this page once.')
+            }
+            throw new Error(`WhatsApp refused the code (${err.code} ${err.text}). Check PAIR_PHONE is the sender's number.`)
+        }
+        this.pairingCode = code
         this.pairingAt = Date.now()
-        this.log.warn(`Pairing code made for ${config.pairPhone}`)
-        return this.pairingCode
+        this.log.warn(`Pairing code made for ${config.pairPhone}; WhatsApp accepted the request`)
+        return code
     }
 
     async onMessages({ messages, type }) {
