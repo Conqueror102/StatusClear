@@ -60,6 +60,8 @@ export class Sender {
         this.pairingAt = 0
         /** WhatsApp refused pairing codes for a while (rate-overlimit): don't ask again before this. */
         this.pairBlockedUntil = 0
+        /** Ids of connect messages already answered. */
+        this.seen = new Set()
         this.registered = false
         this.restartTimer = null
     }
@@ -183,6 +185,13 @@ export class Sender {
             const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
             const match = text.toUpperCase().match(CODE_RE)
             if (!match) continue
+            // WhatsApp sometimes delivers the same message twice; answer it only once.
+            const id = m.key?.id
+            if (id && this.seen.has(id)) continue
+            if (id) {
+                this.seen.add(id)
+                if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value)
+            }
             await this.sock.readMessages([m.key]).catch(() => {})
             const ok = await this.store.linkCode(match[0], jid)
             this.log.info({ ok }, 'connect code received')
