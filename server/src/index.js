@@ -62,6 +62,23 @@ class HttpError extends Error {
     constructor(status, message) { super(message); this.status = status }
 }
 
+// The iPhone app is a web page on our website, so the browser asks before calling the API.
+// Only our own site (and local testing) may call it from a browser.
+app.use('/api', (req, res, next) => {
+    const origin = req.get('origin')
+    if (origin && config.webOrigins.includes(origin)) {
+        res.set({
+            'Access-Control-Allow-Origin': origin,
+            'Access-Control-Allow-Methods': 'GET, POST, DELETE',
+            'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Clip-Index, X-Clip-Count',
+            'Access-Control-Max-Age': '86400',
+            Vary: 'Origin'
+        })
+    }
+    if (req.method === 'OPTIONS') return res.status(204).end()
+    next()
+})
+
 // ---------------------------------------------------------------- helpers
 
 const ipHits = new Map()

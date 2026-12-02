@@ -27,7 +27,10 @@ export const config = {
     dataDir: process.env.DATA_DIR || '/tmp/statusclear',
     /** Local-only auth folder, used when there is no DATABASE_URL. */
     authDir: process.env.AUTH_DIR || './auth',
-    logLevel: process.env.LOG_LEVEL || 'info'
+    logLevel: process.env.LOG_LEVEL || 'info',
+    /** Websites allowed to call the API from a browser (the iPhone app at /app/). Comma-separated. */
+    webOrigins: (process.env.WEB_ORIGINS || 'https://statusclear.hub2.workers.dev,http://localhost:8765')
+        .split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean)
 }
 
 /**
