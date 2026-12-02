@@ -72,7 +72,7 @@ export class Sender {
         this.registered = !!state.creds.registered
         // A pairing request stores the number as `me`; if the pairing never finished, Baileys
         // would try to log in with it and get kicked out. Start the registration over instead.
-        if (!state.creds.registered && state.creds.me) {
+        if (!state.creds.registered && state.creds.me && state.creds.pairingCode) {
             state.creds.me = undefined
             state.creds.pairingCode = undefined
             await saveCreds()
