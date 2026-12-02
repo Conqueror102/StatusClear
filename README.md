@@ -49,7 +49,7 @@ Measured on a real phone with labelled test clips (Nov 2026):
   switch on a **donate link** (`donateUrl`); while it's empty the app shows nothing about donating, and it
   never sends anything about you either way.
 - **HD+ (beta, optional).** Connect WhatsApp once; your clips are sent to your own chat by the
-  StatusClear number at ~3× the bitrate, skipping the phone's upload compression. You forward it to
+  StatusClear number at ~4× the bitrate, skipping the phone's upload compression. You forward it to
   My status; forwarding reuses the same file, so it posts untouched. Server code and setup: [`server/`](server/).
 - **iPhone.** A Home Screen web app at [`/app/`](https://statusclear.hub2.workers.dev/app/) (source in
   [`docs/app/`](docs/app/)) makes the same HD+ clips in Safari with WebCodecs. iOS 16.4 or newer.

@@ -15,7 +15,7 @@ export const config = {
     pairPhone: (process.env.PAIR_PHONE || '').replace(/\D/g, ''),
     /** HD+ clips one phone may send per day (a 3-minute video at 90 s parts = 2 clips). */
     dailyClipLimit: num('DAILY_CLIP_LIMIT', 20),
-    /** Largest clip accepted, in MB. 90 s at ~3.8 Mbps is ~43 MB. */
+    /** Largest clip accepted, in MiB. The app caps HD+ parts at 60 MiB. */
     maxClipMb: num('MAX_CLIP_MB', 64),
     /** Longest clip accepted, in seconds (WhatsApp Status allows 90 s). */
     maxClipSeconds: num('MAX_CLIP_SECONDS', 95),

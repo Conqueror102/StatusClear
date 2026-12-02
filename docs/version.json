@@ -1,9 +1,10 @@
 {
-  "versionCode": 7,
-  "versionName": "1.5.1",
+  "versionCode": 8,
+  "versionName": "1.5.2",
   "critical": false,
   "notes": [
-    "Fixed: some downloaded videos (e.g. from TikTok) failed with \"This file couldn't be converted\"",
+    "HD+ videos are now sharper: about 6 Mbps, still posted to Status with no extra compression",
+    "Downloaded videos (e.g. from TikTok) are prepared about twice as fast",
     "HD+ mode (optional): your video arrives in full HD in WhatsApp, then you forward it to My status with no extra compression",
     "Status clips up to 90 seconds, so long videos need fewer posts",
     "Sharper offline videos (720p, more detail at the same size)",
@@ -11,12 +12,12 @@
   ],
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/Conqueror102/StatusClear/releases/download/v1.5.1/StatusClear-arm64-v8a.apk",
-      "sha256": "5de63cde8bee866fb4b4fdd3b7eebee25915e96174a9f3c0f7f11aae89fb43df"
+      "url": "https://github.com/Conqueror102/StatusClear/releases/download/v1.5.2/StatusClear-arm64-v8a.apk",
+      "sha256": "dcec044e88eae31473e1c9f295e76896a21ae4c59f9d943a474b0469b0d53b40"
     },
     "armeabi-v7a": {
-      "url": "https://github.com/Conqueror102/StatusClear/releases/download/v1.5.1/StatusClear-armeabi-v7a.apk",
-      "sha256": "ca587c9219e4ff9e75b1fbac0f80df2e3d891699ddacff0d8d0b25b1d35f2b3c"
+      "url": "https://github.com/Conqueror102/StatusClear/releases/download/v1.5.2/StatusClear-armeabi-v7a.apk",
+      "sha256": "b470136d681e72971f17aea50279340cbc8b780abd006fb737b6d6d49a518741"
     }
   },
   "donateUrl": ""

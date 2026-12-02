@@ -59,7 +59,7 @@ import kotlin.math.max
  *  - [Quality.OFFLINE]: posted from this phone, so it must stay under the ~1.4 Mbps limit
  *    (videos 720x1280, photos 1080x1920).
  *  - [Quality.HD_PLUS]: sent to the person's chat by the StatusClear HD+ server, which
- *    skips the phone's upload compression, so it can carry ~3.8 Mbps at 1080x1920
+ *    skips the phone's upload compression, so it can carry ~6 Mbps at 1080x1920
  *    (PureStatus's measured recipe level).
  * Always start from the original file — never re-encode a WhatsApp file.
  */
@@ -98,13 +98,14 @@ object Transcoder {
         val photoCrf: Int, val photoMaxrate: Int, val photoBufsize: Int,
         val limitKbps: Int, val audioKbps: Int, val maxPartBytes: Long,
         /** x264 speed. 1080p with "medium" ran at ~3.7 fps on a mid-range phone and got killed
-         *  for memory; "veryfast" is ~3x faster with far less look-ahead memory, and at 3.8 Mbps
+         *  for memory; "veryfast" is ~3x faster with far less look-ahead memory, and at 6 Mbps
          *  the quality difference is hard to see. */
         val preset: String
     ) {
         OFFLINE(VIDEO_W, VIDEO_H, 23, 1100, 20, 700, 3000, 1300, 96, 16L * 1024 * 1024, "medium"),
-        /** Server limit is 64 MB; 90 s at 4.2 Mbps is ~47 MB. */
-        HD_PLUS(OUT_W, OUT_H, 21, 3800, 18, 2500, 8000, 4200, 128, 60L * 1024 * 1024, "veryfast")
+        /** Forwarded HD+ clips reach Status untouched at 6 Mbps (tested). Server limit is
+         *  64 MB, so long parts are capped by [maxPartBytes] instead (see [partLimitKbps]). */
+        HD_PLUS(OUT_W, OUT_H, 17, 6000, 18, 2500, 8000, 6500, 128, 60L * 1024 * 1024, "veryfast")
     }
 
     /** OFFLINE limit, kept for the "Status-safe" label. */
@@ -362,6 +363,11 @@ object Transcoder {
      * If it's over [limitKbps] (offline: Status would crush it to 360x640), encodes again
      * with a lower cap — up to 3 more tries.
      */
+    /** [Quality.limitKbps], lowered for long parts so the file stays under [Quality.maxPartBytes]
+     *  (with 5% headroom). HD+ at 90 s: ~5.3 Mbps instead of 6.5. */
+    private fun partLimitKbps(quality: Quality, lenSec: Double): Int =
+        minOf(quality.limitKbps, (quality.maxPartBytes * 8 * 0.95 / lenSec / 1000).toInt())
+
     private fun encodeUnderStatusLimit(outFile: File, durationSec: Double, startMaxrate: Int, limitKbps: Int, encode: (Int) -> Unit) {
         var maxrate = startMaxrate
         repeat(4) { attempt ->
@@ -455,8 +461,11 @@ object Transcoder {
             add("format=yuv420p")
         }.joinToString(",")
 
-        // Turned on (for the rest of this video) when FFmpeg chokes on the sound.
-        var safeAudio = false
+        // Plain stereo mix for mono/stereo sound from the start: TikTok-style downloads switch
+        // channel layout mid-file and FFmpeg's default resampler fails at the very end, which
+        // cost a whole second encode. Other layouts (e.g. 5.1) keep FFmpeg's proper downmix and
+        // only switch to the plain mix if it chokes.
+        var safeAudio = info.audioChannels in 1..2
 
         val parts = mutableListOf<PartResult>()
         starts.forEachIndexed { i, startUs ->
@@ -465,7 +474,10 @@ object Transcoder {
             val outFile = File(outDir, if (starts.size == 1) "$baseName-status.mp4" else "$baseName-status-part$index.mp4")
             outFile.delete()
             val lenSec = lenUs / 1e6
-            encodeUnderStatusLimit(outFile, lenSec, quality.videoMaxrate, quality.limitKbps) { maxrate ->
+            val limit = partLimitKbps(quality, lenSec)
+            val startMaxrate = if (limit < quality.limitKbps) minOf(quality.videoMaxrate, limit - quality.audioKbps - 150)
+                else quality.videoMaxrate
+            encodeUnderStatusLimit(outFile, lenSec, startMaxrate, limit) { maxrate ->
                 // The VBV buffer lets the average run over the cap by bufsize/duration,
                 // so short clips (e.g. a 4 s last part) get a smaller buffer.
                 val bufsize = minOf(maxrate * 2, (maxrate * lenSec / 4).toInt().coerceAtLeast(maxrate / 2))

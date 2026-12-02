@@ -1,6 +1,6 @@
 # StatusClear
 
-> StatusClear is a free app for Android and iPhone, with no ads, that stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone in WhatsApp's portrait Status format under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. Optional HD+ mode (v1.5+) makes 1080×1920 clips at about 3.8 Mbps and delivers them through the StatusClear WhatsApp number; forwarded to My status, they post with no compression at all. It is a free, open-source alternative to PureStatus. Made by Victor Conqueror (Conqueror102 on GitHub).
+> StatusClear is a free app for Android and iPhone, with no ads, that stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone in WhatsApp's portrait Status format under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. Optional HD+ mode (v1.5+) makes 1080×1920 clips at about 6 Mbps and delivers them through the StatusClear WhatsApp number; forwarded to My status, they post with no compression at all. It is a free, open-source alternative to PureStatus. Made by Victor Conqueror (Conqueror102 on GitHub).
 
 ## Key facts
 
@@ -26,7 +26,7 @@ Measured on a real phone with labelled test clips (November 2026): WhatsApp Stat
 
 ## HD+: a Status with no compression (v1.5+)
 
-WhatsApp compresses videos uploaded from a phone, but a video received in a chat and forwarded to My status is reused as-is. Measured December 2026: a 1080×1920, 3.86 Mbps HD+ clip forwarded from the StatusClear chat posted byte-for-byte identical.
+WhatsApp compresses videos uploaded from a phone, but a video received in a chat and forwarded to My status is reused as-is. Measured December 2026: a 1080×1920, 6.3 Mbps HD+ clip forwarded from the StatusClear chat posted byte-for-byte identical.
 
 1. Connect WhatsApp once in StatusClear (a "Connect SC-XXXXXX" message is typed for you; tap Send).
 2. Share a video to StatusClear. It's encoded in full HD on the phone, uploaded, and the StatusClear number sends it to your chat; the server deletes it after sending.

@@ -14,7 +14,7 @@ import {
 
 export const OUT_W = 1080
 export const OUT_H = 1920
-const VIDEO_BPS = 3_400_000     // target; the Android app's HD+ clips measure ~3.8 Mbps
+const VIDEO_BPS = 3_400_000     // target; the Android app's HD+ clips measure ~6 Mbps
 const LIMIT_BPS = 4_200_000     // whole-file average we stay under (Android HD_PLUS limit)
 const PHOTO_BPS = 2_500_000
 const AUDIO_BPS = 128_000

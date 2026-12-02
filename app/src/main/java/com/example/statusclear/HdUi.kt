@@ -117,7 +117,7 @@ fun HdPlusCard(hd: HdUi, onConnect: () -> Unit, onOpenWhatsApp: () -> Unit, onCa
         when {
             hd.connected -> {
                 Text(
-                    if (hd.enabled) "New videos are sent to the StatusClear chat in WhatsApp at about 3× the quality, then posted to your Status from there."
+                    if (hd.enabled) "New videos are sent to the StatusClear chat in WhatsApp at about 4× the quality, then posted to your Status from there."
                     else "HD+ is off. Videos are made on your phone only (Status-safe).",
                     color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp
                 )

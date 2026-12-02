@@ -20,7 +20,7 @@ import java.net.URL
 /**
  * HD+ mode: the finished clip is uploaded to the StatusClear HD+ server, which sends it
  * into the person's WhatsApp chat from the StatusClear number. Videos that *arrive* in a
- * chat skip the phone's ~1.4 Mbps Status compression, so HD+ clips can be ~3.8 Mbps.
+ * chat skip the phone's ~1.4 Mbps Status compression, so HD+ clips can be ~6 Mbps.
  *
  * Posting: WhatsApp auto-downloads the received video into its own folder. We find that
  * exact file (same byte size, in a WhatsApp folder, after we sent it) and share it straight
