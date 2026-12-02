@@ -1,0 +1,11 @@
+# Pings the HD+ server every 5 minutes so Render's free plan never puts it to sleep
+# (a sleeping server drops the WhatsApp connection). Deploy: npx wrangler deploy
+name = "statusclear-keep-awake"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+HD_SERVER_URL = "https://statusclear-hd.onrender.com"
+
+[triggers]
+crons = ["*/5 * * * *"]
