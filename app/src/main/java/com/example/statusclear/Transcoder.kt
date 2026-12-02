@@ -125,6 +125,27 @@ object Transcoder {
 
     class CancelledException : Exception("Cancelled")
 
+    /** FFmpeg stopped with an error; [log] is its full output. */
+    class EncoderFailed(code: Int?, val log: String) : IllegalStateException("Encoder failed (code $code)") {
+        /**
+         * The sound broke, not the picture. Seen with TikTok downloads whose last
+         * AAC frames switch to a nonsense layout ("2 channels (LFE+LFE2)") that
+         * FFmpeg's resampler refuses.
+         */
+        val isAudioProblem: Boolean
+            get() = log.contains("channel layout", true) ||
+                log.contains("aresample", true) ||
+                Regex("""decoded data for stream #0:[1-9]""").containsMatchIn(log)
+    }
+
+    /**
+     * Mixes the sound to plain stereo with an explicit matrix, so FFmpeg never has to
+     * understand the file's own channel layout. (A gain of exactly 1 would make pan
+     * take its "pure mapping" shortcut, which checks the layout again.)
+     */
+    private fun safeStereo(channels: Int): String =
+        if (channels == 1) "pan=stereo|c0=0.99*c0|c1=0.99*c0" else "pan=stereo|c0=0.99*c0|c1=0.99*c1"
+
     data class SourceInfo(
         val name: String,
         val durationMs: Long,
@@ -135,7 +156,9 @@ object Transcoder {
         val isVideo: Boolean,
         val rotation: Int = 0,
         val frameRate: Double = 0.0,
-        val isHdr: Boolean = false
+        val isHdr: Boolean = false,
+        /** Sound channels at the start of the file (0 = unknown or no sound). */
+        val audioChannels: Int = 0
     ) {
         /** How many parts (of [partSeconds]) this video will be split into. */
         val partCount: Int
@@ -239,6 +262,7 @@ object Transcoder {
         }
         var fps = 0.0
         var hdr = false
+        var channels = 0
         val ex = MediaExtractor()
         try {
             ex.setDataSource(context, uri, null)
@@ -262,6 +286,8 @@ object Transcoder {
                 val transfer = f.intOrZero(MediaFormat.KEY_COLOR_TRANSFER)
                 hdr = transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG
             }
+            val a = findTrack(ex) { it.startsWith("audio/") }
+            if (a >= 0) channels = ex.getTrackFormat(a).intOrZero(MediaFormat.KEY_CHANNEL_COUNT)
         } catch (e: Exception) {
             if (w <= 0 || h <= 0) throw IllegalArgumentException("This video can't be opened.", e)
         } finally {
@@ -270,7 +296,7 @@ object Transcoder {
         if (w <= 0 || h <= 0) throw IllegalArgumentException("This file has no video picture in it.")
         if (durationMs < 1000) throw IllegalArgumentException("This video is shorter than 1 second.")
         val swap = rotation == 90 || rotation == 270
-        return SourceInfo(name, durationMs, if (swap) h else w, if (swap) w else h, size, true, rotation, fps, hdr)
+        return SourceInfo(name, durationMs, if (swap) h else w, if (swap) w else h, size, true, rotation, fps, hdr, channels)
     }
 
     /** MediaMetadataRetriever is only AutoCloseable from API 29; minSdk is 26. */
@@ -324,9 +350,9 @@ object Transcoder {
             ReturnCode.isSuccess(rc) -> return
             ReturnCode.isCancel(rc) -> throw CancelledException()
             else -> {
-                val log = session.allLogsAsString.orEmpty().takeLast(1500)
-                Log.e(TAG, "ffmpeg failed rc=${rc?.value}\n$log")
-                throw IllegalStateException("Encoder failed (code ${rc?.value})")
+                val log = session.allLogsAsString.orEmpty()
+                Log.e(TAG, "ffmpeg failed rc=${rc?.value}\n${log.takeLast(1500)}")
+                throw EncoderFailed(rc?.value, log)
             }
         }
     }
@@ -429,6 +455,9 @@ object Transcoder {
             add("format=yuv420p")
         }.joinToString(",")
 
+        // Turned on (for the rest of this video) when FFmpeg chokes on the sound.
+        var safeAudio = false
+
         val parts = mutableListOf<PartResult>()
         starts.forEachIndexed { i, startUs ->
             val index = i + 1
@@ -440,7 +469,7 @@ object Transcoder {
                 // The VBV buffer lets the average run over the cap by bufsize/duration,
                 // so short clips (e.g. a 4 s last part) get a smaller buffer.
                 val bufsize = minOf(maxrate * 2, (maxrate * lenSec / 4).toInt().coerceAtLeast(maxrate / 2))
-                val args = buildList {
+                fun args() = buildList {
                     addAll(listOf("-hide_banner", "-y"))
                     // Seeking before -i is fast, and frame-accurate when re-encoding.
                     if (startUs > 0) addAll(listOf("-ss", "%.3f".format(java.util.Locale.US, startUs / 1e6)))
@@ -448,14 +477,23 @@ object Transcoder {
                     addAll(listOf("-i", input))
                     addAll(listOf("-map", "0:v:0", "-map", "0:a:0?"))
                     addAll(listOf("-vf", filters))
+                    if (safeAudio) addAll(listOf("-af", safeStereo(info.audioChannels)))
                     addAll(x264Args(quality.videoCrf, maxrate, bufsize, quality.preset))
                     addAll(audioArgs(quality.audioKbps))
                     addAll(listOf("-map_metadata", "-1", "-movflags", "+faststart"))
                     add(outFile.absolutePath)
                 }
-                runFfmpeg(args, isCancelled) { sec ->
+                val progress = { sec: Double ->
                     val p = (sec * 1e6 / lenUs).toFloat().coerceIn(0f, 1f)
                     onProgress(((startUs + p * lenUs) / totalUs).coerceIn(0f, 1f), index, starts.size)
+                }
+                try {
+                    runFfmpeg(args(), isCancelled, progress)
+                } catch (e: EncoderFailed) {
+                    if (safeAudio || !e.isAudioProblem) throw e
+                    Log.w(TAG, "sound couldn't be converted as-is, retrying with a plain stereo mix")
+                    safeAudio = true
+                    runFfmpeg(args(), isCancelled, progress)
                 }
             }
             parts += verifyPart(outFile, index, lenUs / 1000, quality.videoW, quality.videoH, quality)
