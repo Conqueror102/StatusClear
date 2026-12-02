@@ -79,8 +79,10 @@ async function device(req, _res, next) {
 }
 
 function admin(req, _res, next) {
-    const given = Buffer.from(req.get('x-admin-key') || String(req.query.key || ''))
-    const want = Buffer.from(config.adminKey)
+    // Render's generated key is base64, so it can hold "+", which a URL query turns into a space.
+    const raw = req.get('x-admin-key') || String(req.query.key || '').replace(/ /g, '+')
+    const given = Buffer.from(raw.trim())
+    const want = Buffer.from(config.adminKey.trim())
     if (!config.adminKey || given.length !== want.length || !timingSafeEqual(given, want)) {
         return next(new HttpError(403, 'Forbidden'))
     }
