@@ -8,7 +8,7 @@ const num = (name, fallback) => {
 export const config = {
     port: num('PORT', 8080),
     /** Postgres connection string (Neon etc.). Without it, data lives in memory/files (local testing only). */
-    databaseUrl: process.env.DATABASE_URL || '',
+    databaseUrl: cleanDatabaseUrl(process.env.DATABASE_URL),
     /** Protects /admin/* (pairing the sender number). Long random string. */
     adminKey: process.env.ADMIN_KEY || '',
     /** The sender (bot) number in international form, digits only, e.g. 2348012345678. */
@@ -28,4 +28,23 @@ export const config = {
     /** Local-only auth folder, used when there is no DATABASE_URL. */
     authDir: process.env.AUTH_DIR || './auth',
     logLevel: process.env.LOG_LEVEL || 'info'
+}
+
+/**
+ * Accepts the connection string the way people paste it from a dashboard:
+ * `DATABASE_URL="postgres://…"`, surrounding quotes, spaces or a trailing newline.
+ * Stops with a clear message (never printing the secret) when it still isn't a Postgres URL.
+ */
+function cleanDatabaseUrl(raw) {
+    let v = (raw || '').trim()
+    v = v.replace(/^DATABASE_URL\s*=\s*/i, '').trim()
+    v = v.replace(/^["']|["']$/g, '').trim()
+    if (!v) return ''
+    if (!/^postgres(ql)?:\/\/[^@\s]+@[^/\s]+\.[^/\s]+/i.test(v)) {
+        console.error('DATABASE_URL is not a valid Postgres connection string. ' +
+            'It must look like postgres://user:password@host.example.com:5432/db?sslmode=require ' +
+            `(got ${v.length} characters). Fix it in Render → Environment.`)
+        process.exit(1)
+    }
+    return v
 }
