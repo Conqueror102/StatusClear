@@ -6,6 +6,7 @@ services:
     rootDir: server
     dockerfilePath: ./Dockerfile
     plan: free
+    region: frankfurt     # closest to Nigeria; same region as the database
     healthCheckPath: /health
     autoDeploy: true
     envVars:
