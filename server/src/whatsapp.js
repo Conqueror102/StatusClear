@@ -56,6 +56,7 @@ export class Sender {
         this.status = 'starting'
         this.number = ''
         this.pairingCode = null
+        this.pairingAt = 0
         this.registered = false
         this.restartTimer = null
     }
@@ -74,7 +75,10 @@ export class Sender {
             browser: Browsers.ubuntu('Chrome'),
             markOnlineOnConnect: false,
             syncFullHistory: false,
-            generateHighQualityLinkPreview: false
+            generateHighQualityLinkPreview: false,
+            // Each login offer lives 2 minutes instead of 20 s, so the connection doesn't
+            // restart (and cancel the pairing code) while someone is typing the code.
+            qrTimeout: 120_000
         })
         this.sock = sock
         sock.ev.on('creds.update', async () => {
@@ -88,17 +92,10 @@ export class Sender {
     async onConnection({ connection, lastDisconnect, qr }, sock) {
         if (sock !== this.sock) return
         if (qr && !this.registered) {
-            this.status = 'needs_pairing'
-            // Pairing codes only work while the socket is waiting for a login (it has
-            // just offered a QR), so ask for one now if we know the sender number.
-            if (config.pairPhone && !this.pairingCode) {
-                try {
-                    this.pairingCode = await sock.requestPairingCode(config.pairPhone)
-                    this.log.warn(`PAIRING CODE for ${config.pairPhone}: ${this.pairingCode}  (WhatsApp → Linked devices → Link with phone number)`)
-                } catch (e) {
-                    this.log.error(e, 'could not get a pairing code')
-                }
+            if (this.status !== 'needs_pairing') {
+                this.log.warn('Waiting to be paired: open /admin/pair?key=ADMIN_KEY for a code')
             }
+            this.status = 'needs_pairing'
         }
         if (connection === 'open') {
             this.status = 'open'
@@ -107,6 +104,8 @@ export class Sender {
             this.log.info(`WhatsApp connected as ${this.number}`)
         }
         if (connection === 'close') {
+            // A pairing code belongs to one connection; it stops working once that closes.
+            this.pairingCode = null
             const code = lastDisconnect?.error?.output?.statusCode
             if (code === DisconnectReason.loggedOut) {
                 // The number was unlinked (or banned). Forget the login and wait for a new pairing.
@@ -122,11 +121,18 @@ export class Sender {
         }
     }
 
-    /** A fresh pairing code (they expire quickly). */
+    /**
+     * A pairing code for the sender number. The same code is returned for 60 s, so reloading
+     * the admin page doesn't cancel the code someone is typing (each new request does).
+     */
     async newPairingCode() {
         if (this.registered) throw new Error('Already paired. Unlink it in WhatsApp first if you want to pair again.')
         if (!config.pairPhone) throw new Error('Set PAIR_PHONE first.')
+        if (this.status !== 'needs_pairing') throw new Error('The connection is restarting. Reload this page in 10 seconds.')
+        if (this.pairingCode && Date.now() - this.pairingAt < 60_000) return this.pairingCode
         this.pairingCode = await this.sock.requestPairingCode(config.pairPhone)
+        this.pairingAt = Date.now()
+        this.log.warn(`Pairing code made for ${config.pairPhone}`)
         return this.pairingCode
     }
 

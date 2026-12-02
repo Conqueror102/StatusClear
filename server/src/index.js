@@ -188,11 +188,21 @@ app.get('/admin/status', admin, async (_req, res) => {
 
 app.get('/admin/pair', admin, async (_req, res) => {
     if (sender.registered) return res.json({ ok: true, message: `Already paired as ${sender.number || 'the sender number'}.` })
-    const code = await sender.newPairingCode()
-    res.json({
-        pairingCode: code,
-        steps: 'On the sender phone: WhatsApp → Settings → Linked devices → Link a device → Link with phone number instead → enter this code.'
-    })
+    let code
+    try {
+        code = await sender.newPairingCode()
+    } catch (e) {
+        throw new HttpError(503, e?.output?.statusCode ? 'The connection is restarting. Reload this page in 10 seconds.' : e.message)
+    }
+    const shown = `${code.slice(0, 4)}-${code.slice(4)}`
+    res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pair the sender</title><body style="font-family:system-ui;background:#111;color:#eee;padding:24px;max-width:520px">
+<h2>Pairing code for +${config.pairPhone}</h2>
+<p style="font-size:44px;letter-spacing:6px;font-weight:700;margin:16px 0">${shown}</p>
+<ol><li>On the phone with <b>+${config.pairPhone}</b>: WhatsApp → ⋮ → Linked devices → Link a device</li>
+<li>Tap <b>Link with phone number instead</b></li><li>Type the code above within about a minute</li></ol>
+<p>Didn't work? Wait 10 seconds and reload this page for a new code. Reloading within a minute shows the same code.</p>
+<p>Check it worked: <code>/admin/status</code> should say <b>"whatsapp": "open"</b>.</p></body>`)
 })
 
 app.use((_req, _res, next) => next(new HttpError(404, 'Not found')))
