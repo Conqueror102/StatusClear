@@ -65,8 +65,8 @@ export class Queue {
                     if (job.index === job.count) {
                         await this.sender.sendText(job.jid,
                             job.count > 1
-                                ? `✅ Your ${job.count} HD clips are ready. Tap the StatusClear notification to post them to your Status.`
-                                : '✅ Your HD video is ready. Tap the StatusClear notification to post it to your Status.'
+                                ? `✅ Your ${job.count} HD clips are ready. Long-press the first one, tap the others in order, then Forward ↪ → My status.`
+                                : '✅ Your HD video is ready. Long-press it → Forward ↪ → My status. Forwarding keeps the full HD quality.'
                         ).catch(() => {})
                     }
                 } catch (e) {
