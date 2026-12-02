@@ -36,6 +36,21 @@ class PgStore {
         this.pool = new pg.Pool({ connectionString: url, max: 5 })
     }
     async init() { await this.pool.query(SCHEMA) }
+    /**
+     * Only one server may use the WhatsApp login at a time. During a deploy Render runs the
+     * old and new server side by side; two sockets with one login get both logged out.
+     * Waits until the old server exits (its connection, and so its lock, goes away).
+     */
+    async lockSender(log) {
+        const client = await this.pool.connect()
+        client.on('error', (e) => log.error(e, 'lock connection lost'))
+        for (let waited = 0; ; waited += 5) {
+            const r = await client.query('SELECT pg_try_advisory_lock(727001) AS ok')
+            if (r.rows[0].ok) return
+            if (waited % 30 === 0) log.warn('Another server still holds the WhatsApp login; waiting for it to stop')
+            await new Promise((ok) => setTimeout(ok, 5000))
+        }
+    }
     async authGet(id) {
         const r = await this.pool.query('SELECT data FROM wa_auth WHERE id = $1', [id])
         return r.rows[0]?.data ?? null
@@ -92,6 +107,7 @@ class PgStore {
 class LocalStore {
     constructor(dir) { this.dir = dir; this.devices = new Map(); this.usage = new Map() }
     async init() { await mkdir(this.dir, { recursive: true }) }
+    async lockSender() {}
     file(id) { return join(this.dir, id.replace(/[/:]/g, '_') + '.json') }
     async authGet(id) { try { return await readFile(this.file(id), 'utf8') } catch { return null } }
     async authSet(id, data) {

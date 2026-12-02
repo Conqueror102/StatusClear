@@ -33,7 +33,18 @@ const queue = new Queue(sender, log)
 
 await rm(config.dataDir, { recursive: true, force: true })
 await mkdir(config.dataDir, { recursive: true })
-await sender.start()
+// Start WhatsApp in the background: the web server must answer health checks meanwhile,
+// or Render never switches over and the old server never stops.
+store.lockSender(log)
+    .then(() => sender.start())
+    .catch((e) => { log.error(e, 'could not start WhatsApp'); process.exit(1) })
+
+// Render sends SIGTERM to the old server after a deploy: close WhatsApp cleanly so the new one takes over.
+process.on('SIGTERM', () => {
+    log.warn('Stopping (SIGTERM)')
+    try { sender.sock?.end(undefined) } catch { /* already closed */ }
+    setTimeout(() => process.exit(0), 1500)
+})
 
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O/1/I
