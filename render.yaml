@@ -1,0 +1,21 @@
+# Render Blueprint for the StatusClear HD+ server (see server/README.md).
+services:
+  - type: web
+    name: statusclear-hd
+    runtime: docker
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL      # Neon Postgres connection string
+        sync: false
+      - key: PAIR_PHONE        # sender number, digits only, e.g. 2348012345678
+        sync: false
+      - key: ADMIN_KEY         # protects /admin/*
+        generateValue: true
+      - key: DAILY_CLIP_LIMIT
+        value: "20"
+      - key: MAX_CLIP_MB
+        value: "64"

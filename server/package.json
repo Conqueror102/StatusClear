@@ -1,0 +1,23 @@
+{
+  "name": "statusclear-hd-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StatusClear HD+ sender: delivers HD Status clips to the user's WhatsApp chat.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node --check src/index.js"
+  },
+  "dependencies": {
+    "baileys": "^7.0.0-rc14",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
