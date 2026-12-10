@@ -39,6 +39,14 @@ store.lockSender(log)
     .then(() => sender.start())
     .catch((e) => { log.error(e, 'could not start WhatsApp'); process.exit(1) })
 
+// Forget devices that never got linked and old daily counts, so the database doesn't
+// keep growing (anyone can create devices).
+const cleanup = () => store.cleanup()
+    .then((n) => { if (n.devices || n.usage) log.info(n, 'old rows deleted') })
+    .catch((e) => log.warn(e, 'cleanup failed'))
+setTimeout(cleanup, 60_000).unref()
+setInterval(cleanup, 3_600_000).unref()
+
 // Render sends SIGTERM to the old server after a deploy: close WhatsApp cleanly so the new one takes over.
 process.on('SIGTERM', () => {
     log.warn('Stopping (SIGTERM)')

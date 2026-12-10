@@ -107,6 +107,13 @@ class PgStore {
         await this.pool.query(
             'UPDATE usage SET clips = greatest(clips - 1, 0) WHERE token_hash = $1 AND day = $2', [tokenHash, day])
     }
+    /** Deletes devices never linked within a day, and usage older than a week. Returns counts. */
+    async cleanup() {
+        const d = await this.pool.query(
+            `DELETE FROM devices WHERE jid IS NULL AND created_at < now() - interval '1 day'`)
+        const u = await this.pool.query(`DELETE FROM usage WHERE day < current_date - 7`)
+        return { devices: d.rowCount, usage: u.rowCount }
+    }
     async stats() {
         const r = await this.pool.query(`SELECT
             (SELECT count(*) FROM devices WHERE jid IS NOT NULL)::int AS linked,
@@ -129,7 +136,7 @@ class LocalStore {
     async authClear() { await rm(this.dir, { recursive: true, force: true }); await mkdir(this.dir, { recursive: true }) }
 
     async createDevice(tokenHash, code, expires) {
-        this.devices.set(tokenHash, { token_hash: tokenHash, link_code: code, code_expires: expires, jid: null })
+        this.devices.set(tokenHash, { token_hash: tokenHash, link_code: code, code_expires: expires, jid: null, created_at: new Date() })
     }
     async getDevice(tokenHash) { return this.devices.get(tokenHash) ?? null }
     async linkCode(code, jid) {
@@ -158,6 +165,15 @@ class LocalStore {
     async releaseClip(tokenHash, day) {
         const k = tokenHash + day
         this.usage.set(k, Math.max((this.usage.get(k) ?? 0) - 1, 0))
+    }
+    async cleanup() {
+        const dayAgo = Date.now() - 86_400_000
+        const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)
+        let devices = 0
+        let usage = 0
+        for (const [k, d] of this.devices) if (!d.jid && d.created_at < dayAgo) { this.devices.delete(k); devices++ }
+        for (const k of this.usage.keys()) if (k.slice(-10) < weekAgo) { this.usage.delete(k); usage++ }
+        return { devices, usage }
     }
     async stats() {
         let linked = 0
