@@ -90,10 +90,22 @@ class PgStore {
         const r = await this.pool.query('SELECT clips FROM usage WHERE token_hash = $1 AND day = $2', [tokenHash, today()])
         return r.rows[0]?.clips ?? 0
     }
-    async addClip(tokenHash) {
-        await this.pool.query(
+    /**
+     * Takes one of today's clips if the device has any left, in a single statement so that
+     * parallel uploads can't all pass the check. Returns the day it was counted on, or null.
+     */
+    async reserveClip(tokenHash, limit) {
+        const day = today()
+        const r = await this.pool.query(
             `INSERT INTO usage (token_hash, day, clips) VALUES ($1, $2, 1)
-             ON CONFLICT (token_hash, day) DO UPDATE SET clips = usage.clips + 1`, [tokenHash, today()])
+             ON CONFLICT (token_hash, day) DO UPDATE SET clips = usage.clips + 1
+             WHERE usage.clips < $3 RETURNING clips`, [tokenHash, day, limit])
+        return r.rowCount > 0 ? day : null
+    }
+    /** Gives back a clip reserved on [day] (the upload was rejected). */
+    async releaseClip(tokenHash, day) {
+        await this.pool.query(
+            'UPDATE usage SET clips = greatest(clips - 1, 0) WHERE token_hash = $1 AND day = $2', [tokenHash, day])
     }
     async stats() {
         const r = await this.pool.query(`SELECT
@@ -135,7 +147,18 @@ class LocalStore {
     }
     async deleteDevice(tokenHash) { this.devices.delete(tokenHash) }
     async clipsToday(tokenHash) { return this.usage.get(tokenHash + today()) ?? 0 }
-    async addClip(tokenHash) { const k = tokenHash + today(); this.usage.set(k, (this.usage.get(k) ?? 0) + 1) }
+    async reserveClip(tokenHash, limit) {
+        const day = today()
+        const k = tokenHash + day
+        const n = this.usage.get(k) ?? 0
+        if (n >= limit) return null
+        this.usage.set(k, n + 1)
+        return day
+    }
+    async releaseClip(tokenHash, day) {
+        const k = tokenHash + day
+        this.usage.set(k, Math.max((this.usage.get(k) ?? 0) - 1, 0))
+    }
     async stats() {
         let linked = 0
         for (const d of this.devices.values()) if (d.jid) linked++

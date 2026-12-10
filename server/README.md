@@ -64,5 +64,7 @@ You need `ffmpeg`/`ffprobe` on your PATH for uploads.
 | `DAILY_CLIP_LIMIT` | 20 | HD+ clips per phone per day |
 | `MAX_CLIP_MB` | 64 | Largest clip accepted |
 | `MAX_CLIP_SECONDS` | 95 | Longest clip accepted |
+| `UPLOADS_PER_DEVICE` | 2 | Uploads one phone may have in progress at once |
+| `MAX_QUEUED_CLIPS` | 60 | New clips are refused while this many wait to be sent |
 | `LINK_TTL_MINUTES` | 15 | How long a connect code works |
 | `DEVICES_PER_IP_PER_HOUR` | 20 | New connections per network per hour |
