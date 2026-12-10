@@ -28,6 +28,7 @@ object Updates {
     const val SITE = "https://statusclear.hub2.workers.dev/"
     private const val VERSION_URL = SITE + "version.json"
     private const val CHECK_EVERY_MS = 20L * 60 * 60 * 1000
+    private val SHA256_RE = Regex("^[0-9a-fA-F]{64}$")
 
     /** Shown once after updating to this version. Keep in step with version.json. */
     val WHATS_NEW = listOf(
@@ -108,19 +109,23 @@ object Updates {
         val apks = j.optJSONObject("apks")
         val abi = Build.SUPPORTED_ABIS.firstOrNull { apks?.has(it) == true }
         val apk = abi?.let { apks?.getJSONObject(it) }
+        // Only offer a download we can verify: HTTPS and a SHA-256 to check it against.
+        val url = apk?.optString("url")?.trim()?.takeIf { it.startsWith("https://") }
+        val sha = apk?.optString("sha256")?.trim()?.takeIf { SHA256_RE.matches(it) }
         Release(
             j.getLong("versionCode"),
             j.getString("versionName"),
             List(notes?.length() ?: 0) { notes!!.getString(it) },
             j.optBoolean("critical"),
-            apk?.optString("url")?.ifBlank { null },
-            apk?.optString("sha256")?.ifBlank { null }
+            url.takeIf { sha != null },
+            sha.takeIf { url != null }
         )
     }.getOrNull()
 
     /** Downloads the APK into the cache and checks it. [onProgress] 0..1. */
     fun download(ctx: Context, r: Release, onProgress: (Float) -> Unit): File {
         val url = r.apkUrl ?: throw IllegalStateException("No download for this phone.")
+        val expected = r.apkSha256 ?: throw IllegalStateException("No download for this phone.")
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "StatusClear-${r.versionName}.apk")
@@ -139,6 +144,7 @@ object Updates {
             val next = conn.getHeaderField("Location")
             conn.disconnect()
             target = URL(target, next)
+            if (target.protocol != "https") throw IllegalStateException("Download failed (insecure link).")
         }
         try {
             if (conn.responseCode != 200) throw IllegalStateException("Download failed (${conn.responseCode}).")
@@ -161,7 +167,7 @@ object Updates {
             conn.disconnect()
         }
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        if (r.apkSha256 != null && !sha.equals(r.apkSha256, ignoreCase = true)) {
+        if (!sha.equals(expected, ignoreCase = true)) {
             out.delete()
             throw IllegalStateException("The download was damaged. Try again.")
         }
