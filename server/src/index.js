@@ -172,34 +172,41 @@ app.delete('/api/devices/me', device, async (req, res) => {
     res.status(204).end()
 })
 
-/** Uploads in progress per device: the app sends its parts one after another. */
+/** Uploads in progress per device (the apps send parts one by one), and in total. */
 const uploading = new Map()
+let uploadsInProgress = 0
 
 app.post('/api/clips', device, async (req, res) => {
     const d = req.device
     if (!d.jid) throw new HttpError(409, 'Connect WhatsApp first.')
     if (!sender.online) throw new HttpError(503, 'HD+ is resting right now. Use the offline version.')
-    if (queue.length >= config.maxQueuedClips) throw new HttpError(503, 'HD+ is very busy right now. Try again in a few minutes.')
     const maxBytes = config.maxClipMb * 1024 * 1024
     if (Number(req.get('content-length') || 0) > maxBytes) throw new HttpError(413, 'This clip is too large.')
     const index = Math.max(1, parseInt(req.get('x-clip-index') || '1', 10) || 1)
     const count = Math.max(index, parseInt(req.get('x-clip-count') || '1', 10) || 1)
 
+    // Check and take both upload slots before the first await, so parallel requests can't
+    // all pass the checks. Uploads still in progress count towards the queue limit.
+    if (queue.length + uploadsInProgress >= config.maxQueuedClips) {
+        throw new HttpError(503, 'HD+ is very busy right now. Try again in a few minutes.')
+    }
     const busy = uploading.get(d.token_hash) ?? 0
     if (busy >= config.uploadsPerDevice) throw new HttpError(429, 'Another clip is still uploading. Try again when it has finished.')
-    // Count the clip before reading it, so parallel uploads can't all slip under the limit.
-    const day = await store.reserveClip(d.token_hash, config.dailyClipLimit)
-    if (!day) throw new HttpError(429, `You've used today's ${config.dailyClipLimit} HD+ clips. More tomorrow!`)
     uploading.set(d.token_hash, busy + 1)
+    uploadsInProgress++
 
     const id = randomBytes(9).toString('base64url')
     const path = join(config.dataDir, id + '.mp4')
-    let received = 0
-    req.on('data', (chunk) => {
-        received += chunk.length
-        if (received > maxBytes) req.destroy(new HttpError(413, 'This clip is too large.'))
-    })
+    let day = null
     try {
+        // Count the clip before reading it, so parallel uploads can't all slip under the limit.
+        day = await store.reserveClip(d.token_hash, config.dailyClipLimit)
+        if (!day) throw new HttpError(429, `You've used today's ${config.dailyClipLimit} HD+ clips. More tomorrow!`)
+        let received = 0
+        req.on('data', (chunk) => {
+            received += chunk.length
+            if (received > maxBytes) req.destroy(new HttpError(413, 'This clip is too large.'))
+        })
         await pipeline(req, createWriteStream(path))
         if ((await stat(path)).size === 0) throw new HttpError(400, 'Empty upload.')
         const info = await probe(path).catch(() => null)
@@ -211,10 +218,12 @@ app.post('/api/clips', device, async (req, res) => {
         const job = queue.add({ id, path, jid: d.jid, meta, index, count })
         res.status(202).json({ id, status: job.status, position: queue.position(job) })
     } catch (e) {
-        await rm(path, { force: true })
-        await store.releaseClip(d.token_hash, day).catch((err) => log.warn(err, 'could not give back a clip'))
+        // Give the clip back even if the file can't be deleted; keep the original error.
+        await rm(path, { force: true }).catch((err) => log.warn(err, 'could not delete a rejected clip'))
+        if (day) await store.releaseClip(d.token_hash, day).catch((err) => log.warn(err, 'could not give back a clip'))
         throw e
     } finally {
+        uploadsInProgress--
         const left = (uploading.get(d.token_hash) ?? 1) - 1
         if (left > 0) uploading.set(d.token_hash, left)
         else uploading.delete(d.token_hash)
