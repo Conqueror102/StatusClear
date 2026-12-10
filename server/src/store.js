@@ -2,7 +2,7 @@
 // and daily usage. Postgres when DATABASE_URL is set (Render's disk is wiped on every
 // restart, so the login must live in a database); otherwise in memory + files for local
 // testing.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import pg from 'pg'
 import { config } from './config.js'
@@ -133,7 +133,11 @@ class LocalStore {
         if (data == null) await rm(this.file(id), { force: true })
         else await writeFile(this.file(id), data)
     }
-    async authClear() { await rm(this.dir, { recursive: true, force: true }); await mkdir(this.dir, { recursive: true }) }
+    /** Empties the folder but keeps it: in Docker its parent belongs to root, not to us. */
+    async authClear() {
+        await mkdir(this.dir, { recursive: true })
+        for (const f of await readdir(this.dir)) await rm(join(this.dir, f), { recursive: true, force: true })
+    }
 
     async createDevice(tokenHash, code, expires) {
         this.devices.set(tokenHash, { token_hash: tokenHash, link_code: code, code_expires: expires, jid: null, created_at: new Date() })
