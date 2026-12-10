@@ -8,6 +8,9 @@ import makeWASocket, {
 import { config } from './config.js'
 
 const CODE_RE = /SC-[A-Z0-9]{6}/
+/** Connect messages one chat may send in [ATTEMPT_WINDOW_MS]; extra ones get no reply. */
+const MAX_ATTEMPTS = 5
+const ATTEMPT_WINDOW_MS = 10 * 60_000
 
 /** Baileys auth state kept in our store (Postgres on Render). */
 async function useStoreAuthState(store) {
@@ -62,6 +65,8 @@ export class Sender {
         this.pairBlockedUntil = 0
         /** Ids of connect messages already answered. */
         this.seen = new Set()
+        /** Recent connect attempts per chat: jid → { count, reset }. */
+        this.attempts = new Map()
         this.registered = false
         this.restartTimer = null
     }
@@ -193,12 +198,31 @@ export class Sender {
                 if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value)
             }
             await this.sock.readMessages([m.key]).catch(() => {})
+            // Don't let one chat make the sender reply in bursts (WhatsApp bans numbers
+            // that behave like spam bots) or try codes one after another.
+            if (!this.allowAttempt(jid)) {
+                this.log.warn('too many connect messages from one chat; ignoring')
+                continue
+            }
             const ok = await this.store.linkCode(match[0], jid)
             this.log.info({ ok }, 'connect code received')
             await this.sendText(jid, ok
                 ? '✅ StatusClear is connected.\n\nYour HD videos will arrive in this chat. Go back to StatusClear to continue.'
                 : '⚠️ That code has expired. Open StatusClear and tap *Connect WhatsApp* again.')
         }
+    }
+
+    allowAttempt(jid) {
+        const now = Date.now()
+        if (this.attempts.size > 5000) {
+            for (const [k, e] of this.attempts) if (e.reset < now) this.attempts.delete(k)
+        }
+        const e = this.attempts.get(jid)
+        if (!e || e.reset < now) {
+            this.attempts.set(jid, { count: 1, reset: now + ATTEMPT_WINDOW_MS })
+            return true
+        }
+        return ++e.count <= MAX_ATTEMPTS
     }
 
     async sendText(jid, text) {
