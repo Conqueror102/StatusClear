@@ -67,6 +67,7 @@ export class Sender {
         this.seen = new Set()
         /** Recent connect attempts per chat: jid → { count, reset }. */
         this.attempts = new Map()
+        this.attemptsSweptAt = 0
         this.registered = false
         this.restartTimer = null
     }
@@ -214,7 +215,9 @@ export class Sender {
 
     allowAttempt(jid) {
         const now = Date.now()
-        if (this.attempts.size > 5000) {
+        // Forget expired windows at most once a minute, not on every message.
+        if (now - this.attemptsSweptAt > 60_000) {
+            this.attemptsSweptAt = now
             for (const [k, e] of this.attempts) if (e.reset < now) this.attempts.delete(k)
         }
         const e = this.attempts.get(jid)
