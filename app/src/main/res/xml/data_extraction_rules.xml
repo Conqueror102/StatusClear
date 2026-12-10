@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: back up settings, but never the HD+ device token (statusclear_hd), which
+     lets whoever holds it send clips into the person's WhatsApp chat. After a restore the
+     person simply connects WhatsApp again. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="statusclear_hd.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="statusclear_hd.xml" />
+    </device-transfer>
+</data-extraction-rules>
