@@ -17,6 +17,10 @@ export const config = {
     dailyClipLimit: num('DAILY_CLIP_LIMIT', 20),
     /** Largest clip accepted, in MiB. The app caps HD+ parts at 60 MiB. */
     maxClipMb: num('MAX_CLIP_MB', 64),
+    /** Uploads one device may have in progress at once (the apps send parts one by one). */
+    uploadsPerDevice: num('UPLOADS_PER_DEVICE', 2),
+    /** New clips are refused while this many are already waiting to be sent. */
+    maxQueuedClips: num('MAX_QUEUED_CLIPS', 60),
     /** Longest clip accepted, in seconds (WhatsApp Status allows 90 s). */
     maxClipSeconds: num('MAX_CLIP_SECONDS', 95),
     /** Connect codes expire after this many minutes. */

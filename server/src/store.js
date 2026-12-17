@@ -2,7 +2,7 @@
 // and daily usage. Postgres when DATABASE_URL is set (Render's disk is wiped on every
 // restart, so the login must live in a database); otherwise in memory + files for local
 // testing.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import pg from 'pg'
 import { config } from './config.js'
@@ -90,10 +90,29 @@ class PgStore {
         const r = await this.pool.query('SELECT clips FROM usage WHERE token_hash = $1 AND day = $2', [tokenHash, today()])
         return r.rows[0]?.clips ?? 0
     }
-    async addClip(tokenHash) {
-        await this.pool.query(
+    /**
+     * Takes one of today's clips if the device has any left, in a single statement so that
+     * parallel uploads can't all pass the check. Returns the day it was counted on, or null.
+     */
+    async reserveClip(tokenHash, limit) {
+        const day = today()
+        const r = await this.pool.query(
             `INSERT INTO usage (token_hash, day, clips) VALUES ($1, $2, 1)
-             ON CONFLICT (token_hash, day) DO UPDATE SET clips = usage.clips + 1`, [tokenHash, today()])
+             ON CONFLICT (token_hash, day) DO UPDATE SET clips = usage.clips + 1
+             WHERE usage.clips < $3 RETURNING clips`, [tokenHash, day, limit])
+        return r.rowCount > 0 ? day : null
+    }
+    /** Gives back a clip reserved on [day] (the upload was rejected). */
+    async releaseClip(tokenHash, day) {
+        await this.pool.query(
+            'UPDATE usage SET clips = greatest(clips - 1, 0) WHERE token_hash = $1 AND day = $2', [tokenHash, day])
+    }
+    /** Deletes devices never linked within a day, and usage older than a week. Returns counts. */
+    async cleanup() {
+        const d = await this.pool.query(
+            `DELETE FROM devices WHERE jid IS NULL AND created_at < now() - interval '1 day'`)
+        const u = await this.pool.query(`DELETE FROM usage WHERE day < current_date - 7`)
+        return { devices: d.rowCount, usage: u.rowCount }
     }
     async stats() {
         const r = await this.pool.query(`SELECT
@@ -114,10 +133,14 @@ class LocalStore {
         if (data == null) await rm(this.file(id), { force: true })
         else await writeFile(this.file(id), data)
     }
-    async authClear() { await rm(this.dir, { recursive: true, force: true }); await mkdir(this.dir, { recursive: true }) }
+    /** Empties the folder but keeps it: in Docker its parent belongs to root, not to us. */
+    async authClear() {
+        await mkdir(this.dir, { recursive: true })
+        for (const f of await readdir(this.dir)) await rm(join(this.dir, f), { recursive: true, force: true })
+    }
 
     async createDevice(tokenHash, code, expires) {
-        this.devices.set(tokenHash, { token_hash: tokenHash, link_code: code, code_expires: expires, jid: null })
+        this.devices.set(tokenHash, { token_hash: tokenHash, link_code: code, code_expires: expires, jid: null, created_at: new Date() })
     }
     async getDevice(tokenHash) { return this.devices.get(tokenHash) ?? null }
     async linkCode(code, jid) {
@@ -135,7 +158,27 @@ class LocalStore {
     }
     async deleteDevice(tokenHash) { this.devices.delete(tokenHash) }
     async clipsToday(tokenHash) { return this.usage.get(tokenHash + today()) ?? 0 }
-    async addClip(tokenHash) { const k = tokenHash + today(); this.usage.set(k, (this.usage.get(k) ?? 0) + 1) }
+    async reserveClip(tokenHash, limit) {
+        const day = today()
+        const k = tokenHash + day
+        const n = this.usage.get(k) ?? 0
+        if (n >= limit) return null
+        this.usage.set(k, n + 1)
+        return day
+    }
+    async releaseClip(tokenHash, day) {
+        const k = tokenHash + day
+        this.usage.set(k, Math.max((this.usage.get(k) ?? 0) - 1, 0))
+    }
+    async cleanup() {
+        const dayAgo = Date.now() - 86_400_000
+        const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)
+        let devices = 0
+        let usage = 0
+        for (const [k, d] of this.devices) if (!d.jid && d.created_at < dayAgo) { this.devices.delete(k); devices++ }
+        for (const k of this.usage.keys()) if (k.slice(-10) < weekAgo) { this.usage.delete(k); usage++ }
+        return { devices, usage }
+    }
     async stats() {
         let linked = 0
         for (const d of this.devices.values()) if (d.jid) linked++
