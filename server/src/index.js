@@ -36,7 +36,7 @@ await mkdir(config.dataDir, { recursive: true })
 // Start WhatsApp in the background: the web server must answer health checks meanwhile,
 // or Render never switches over and the old server never stops.
 store.lockSender(log)
-    .then(() => sender.start())
+    .then(() => sender.scheduleStart())
     .catch((e) => { log.error(e, 'could not start WhatsApp'); process.exit(1) })
 
 // Forget devices that never got linked and old daily counts, so the database doesn't
@@ -50,7 +50,7 @@ setInterval(cleanup, 3_600_000).unref()
 // Render sends SIGTERM to the old server after a deploy: close WhatsApp cleanly so the new one takes over.
 process.on('SIGTERM', () => {
     log.warn('Stopping (SIGTERM)')
-    try { sender.sock?.end(undefined) } catch { /* already closed */ }
+    try { sender.stop() } catch { /* already closed */ }
     setTimeout(() => process.exit(0), 1500)
 })
 

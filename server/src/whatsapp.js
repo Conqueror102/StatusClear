@@ -1,5 +1,6 @@
 // The StatusClear sender: one WhatsApp number logged in through Baileys (as a linked
 // device). It links users who send "Connect SC-XXXXXX" and delivers their HD clips.
+import { randomUUID } from 'node:crypto'
 import makeWASocket, {
     Browsers, BufferJSON, DisconnectReason, fetchLatestBaileysVersion,
     fetchLatestWaWebVersion, initAuthCreds,
@@ -70,12 +71,39 @@ export class Sender {
         this.attemptsSweptAt = 0
         this.registered = false
         this.restartTimer = null
+        this.retryDelay = 5000
+        this.clearLoginOnStart = false
+        this.stopping = false
     }
 
     get online() { return this.status === 'open' }
 
-    async start() {
+    scheduleStart(delay = 0) {
+        if (this.stopping || this.restartTimer) return
+        this.restartTimer = setTimeout(async () => {
+            this.restartTimer = null
+            try {
+                await this.start()
+            } catch {
+                const retryInMs = this.retryDelay
+                this.retryDelay = Math.min(retryInMs * 2, 60_000)
+                this.log.warn({ retryInMs }, 'WhatsApp startup failed; retrying')
+                this.scheduleStart(retryInMs)
+            }
+        }, delay)
+    }
+
+    stop() {
+        this.stopping = true
         clearTimeout(this.restartTimer)
+        this.sock?.end(undefined)
+    }
+
+    async start() {
+        if (this.clearLoginOnStart) {
+            await this.store.authClear()
+            this.clearLoginOnStart = false
+        }
         const { state, saveCreds } = await useStoreAuthState(this.store)
         this.registered = !!state.creds.registered
         // A pairing request stores the number as `me`; if the pairing never finished, Baileys
@@ -87,6 +115,7 @@ export class Sender {
         }
         // The live WhatsApp Web version (Baileys' own list lags behind, and old versions can't pair).
         const { version } = await fetchLatestWaWebVersion().catch(() => fetchLatestBaileysVersion()).catch(() => ({ version: undefined }))
+        if (this.stopping) return
         const sock = makeWASocket({
             version,
             auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, this.log) },
@@ -105,11 +134,11 @@ export class Sender {
             this.registered = !!state.creds.registered
         })
         sock.ev.on('connection.update', (u) => this.onConnection(u, sock))
-        sock.ev.on('messages.upsert', (u) => this.onMessages(u).catch((e) => this.log.error(e, 'incoming message failed')))
+        sock.ev.on('messages.upsert', (u) => this.onMessages(u).catch(() => this.log.error('incoming message failed')))
     }
 
     async onConnection({ connection, lastDisconnect, qr }, sock) {
-        if (sock !== this.sock) return
+        if (this.stopping || sock !== this.sock) return
         if (qr && !this.registered) {
             if (this.status !== 'needs_pairing') {
                 this.log.warn('Waiting to be paired: open /admin/pair?key=ADMIN_KEY for a code')
@@ -118,6 +147,7 @@ export class Sender {
         }
         if (connection === 'open') {
             this.status = 'open'
+            this.retryDelay = 5000
             this.pairingCode = null
             this.number = jidNormalizedUser(sock.user?.id ?? '').split('@')[0]
             this.log.info(`WhatsApp connected as ${this.number}`)
@@ -131,12 +161,13 @@ export class Sender {
                 this.log.error('WhatsApp logged out — clearing the login; pair the number again')
                 this.status = 'logged_out'
                 this.pairingCode = null
-                await this.store.authClear()
+                this.clearLoginOnStart = true
             } else {
                 this.status = 'reconnecting'
                 this.log.warn({ code }, 'WhatsApp connection closed, reconnecting')
             }
-            this.restartTimer = setTimeout(() => this.start().catch((e) => this.log.error(e, 'restart failed')), code === DisconnectReason.loggedOut ? 5000 : 3000)
+            this.sock = null
+            this.scheduleStart(code === DisconnectReason.loggedOut ? 5000 : 3000)
         }
     }
 
@@ -183,33 +214,46 @@ export class Sender {
     }
 
     async onMessages({ messages, type }) {
-        if (type !== 'notify') return
         for (const m of messages) {
-            const jid = m.key?.remoteJid
-            if (m.key?.fromMe || !jid) continue
-            if (jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue
             const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
+            if (!/\bCONNECT\b/i.test(text) && !CODE_RE.test(text.toUpperCase())) continue
+
+            const attemptId = randomUUID()
+            this.log.info({ attemptId }, 'connect message received')
+            const skip = (reason) => this.log.info({ attemptId, reason }, 'connect message skipped')
+            const jid = m.key?.remoteJid
             const match = text.toUpperCase().match(CODE_RE)
-            if (!match) continue
-            // WhatsApp sometimes delivers the same message twice; answer it only once.
+            if (type !== 'notify') { skip('not_live'); continue }
+            if (m.key?.fromMe || !jid) { skip('not_incoming'); continue }
+            if (jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) {
+                skip('not_direct')
+                continue
+            }
+            if (!match) { skip('invalid_format'); continue }
+
             const id = m.key?.id
-            if (id && this.seen.has(id)) continue
+            if (id && this.seen.has(id)) { skip('duplicate'); continue }
             if (id) {
                 this.seen.add(id)
                 if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value)
             }
-            await this.sock.readMessages([m.key]).catch(() => {})
-            // Don't let one chat make the sender reply in bursts (WhatsApp bans numbers
-            // that behave like spam bots) or try codes one after another.
-            if (!this.allowAttempt(jid)) {
-                this.log.warn('too many connect messages from one chat; ignoring')
-                continue
+
+            let stage = 'link'
+            try {
+                await this.sock.readMessages([m.key]).catch(() => {})
+                if (!this.allowAttempt(jid)) { skip('rate_limited'); continue }
+                const ok = await this.store.linkCode(match[0], jid)
+                if (ok) this.log.info({ attemptId }, 'connect account linked')
+                else skip('code_unavailable')
+                stage = 'reply'
+                await this.sendText(jid, ok
+                    ? '✅ StatusClear is connected.\n\nYour HD videos will arrive in this chat. Go back to StatusClear to continue.'
+                    : '⚠️ That code has expired. Open StatusClear and tap *Connect WhatsApp* again.')
+                this.log.info({ attemptId, linked: ok }, 'connect reply sent')
+            } catch {
+                if (stage === 'link' && id) this.seen.delete(id)
+                this.log.warn({ attemptId, stage }, 'connect processing failed')
             }
-            const ok = await this.store.linkCode(match[0], jid)
-            this.log.info({ ok }, 'connect code received')
-            await this.sendText(jid, ok
-                ? '✅ StatusClear is connected.\n\nYour HD videos will arrive in this chat. Go back to StatusClear to continue.'
-                : '⚠️ That code has expired. Open StatusClear and tap *Connect WhatsApp* again.')
         }
     }
 
