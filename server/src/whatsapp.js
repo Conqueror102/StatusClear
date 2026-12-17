@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import makeWASocket, {
     Browsers, BufferJSON, DisconnectReason, fetchLatestBaileysVersion,
     fetchLatestWaWebVersion, initAuthCreds,
-    jidNormalizedUser, makeCacheableSignalKeyStore, proto
+    jidNormalizedUser, makeCacheableSignalKeyStore, normalizeMessageContent, proto
 } from 'baileys'
 import { config } from './config.js'
 
@@ -214,21 +214,25 @@ export class Sender {
     }
 
     async onMessages({ messages, type }) {
+        let directMessages = 0
+        let withoutText = 0
+        let connectCandidates = 0
         for (const m of messages) {
-            const text = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
+            const jid = m.key?.remoteJid
+            if (!jid || m.key?.fromMe || jid.endsWith('@g.us') ||
+                jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue
+            directMessages++
+            const content = normalizeMessageContent(m.message)
+            const text = content?.conversation || content?.extendedTextMessage?.text || ''
+            if (!text) withoutText++
             if (!/\bCONNECT\b/i.test(text) && !CODE_RE.test(text.toUpperCase())) continue
+            connectCandidates++
 
             const attemptId = randomUUID()
             this.log.info({ attemptId }, 'connect message received')
             const skip = (reason) => this.log.info({ attemptId, reason }, 'connect message skipped')
-            const jid = m.key?.remoteJid
             const match = text.toUpperCase().match(CODE_RE)
-            if (type !== 'notify') { skip('not_live'); continue }
-            if (m.key?.fromMe || !jid) { skip('not_incoming'); continue }
-            if (jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) {
-                skip('not_direct')
-                continue
-            }
+            if (type !== 'notify' && type !== 'append') { skip('unsupported_event'); continue }
             if (!match) { skip('invalid_format'); continue }
 
             const id = m.key?.id
@@ -240,11 +244,13 @@ export class Sender {
 
             let stage = 'link'
             try {
-                await this.sock.readMessages([m.key]).catch(() => {})
                 if (!this.allowAttempt(jid)) { skip('rate_limited'); continue }
                 const ok = await this.store.linkCode(match[0], jid)
                 if (ok) this.log.info({ attemptId }, 'connect account linked')
                 else skip('code_unavailable')
+                // A recovered message can link only while its code is still active.
+                // Avoid sending expiration replies to historical messages.
+                if (!ok && type === 'append') continue
                 stage = 'reply'
                 await this.sendText(jid, ok
                     ? '✅ StatusClear is connected.\n\nYour HD videos will arrive in this chat. Go back to StatusClear to continue.'
@@ -254,6 +260,10 @@ export class Sender {
                 if (stage === 'link' && id) this.seen.delete(id)
                 this.log.warn({ attemptId, stage }, 'connect processing failed')
             }
+        }
+        if (directMessages) {
+            const eventType = type === 'notify' || type === 'append' ? type : 'other'
+            this.log.info({ eventType, directMessages, withoutText, connectCandidates }, 'incoming WhatsApp batch')
         }
     }
 
