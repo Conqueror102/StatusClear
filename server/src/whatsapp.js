@@ -129,6 +129,17 @@ export class Sender {
             qrTimeout: 120_000
         })
         this.sock = sock
+        // Baileys rc14 does not acknowledge top-level status nodes (upstream #2858).
+        // Unacknowledged nodes can block subsequent incoming messages on this socket.
+        sock.ws.on('CB:status', async (node) => {
+            if (this.stopping || this.sock !== sock) return
+            try {
+                await sock.sendMessageAck(node)
+                this.log.info('WhatsApp status acknowledged')
+            } catch {
+                this.log.warn('WhatsApp status acknowledgement failed')
+            }
+        })
         sock.ev.on('creds.update', async () => {
             await saveCreds()
             this.registered = !!state.creds.registered
