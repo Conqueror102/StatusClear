@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -120,7 +121,7 @@ class QuickShareActivity : ComponentActivity() {
                 QuickJob.state.collect { s ->
                     if (s is Quick.Done && s.hdError == null && QuickJob.markHandedOff()) {
                         QuickShareService.dismissReady(this@QuickShareActivity)
-                        // HD+: the sheet stays up with the forward steps and "Open chat".
+                        // HD+: the sheet stays up with the forward steps and "Choose WhatsApp".
                         if (s.delivery == null) {
                             Sharing.shareClips(this@QuickShareActivity, s.clips, toStatus = true)
                             QuickJob.reset()
@@ -134,7 +135,7 @@ class QuickShareActivity : ComponentActivity() {
         setContent {
             val state by QuickJob.state.collectAsStateWithLifecycle()
             val offerNotify by notifyOffered
-            // The one-time donate note, checked when the result arrives.
+            // The donation prompt, checked when the result arrives.
             var nudge by remember { mutableStateOf(false) }
             LaunchedEffect(state) { nudge = state is Quick.Done && Donate.shouldNudge(this@QuickShareActivity) }
             StatusClearTheme {
@@ -298,7 +299,7 @@ private fun ProgressBody(state: Quick, offerNotify: Boolean, onAllowNotify: () -
     val (title, subtitle) = when (state) {
         is Quick.Opening, is Quick.Idle -> "Getting it ready…" to "Reading your file"
         is Quick.Working -> if (state.stage != null) {
-            "Sending to your WhatsApp" to "${state.stage} · ${(pct * 100).toInt()}%"
+            "Uploading to StatusClear" to "${state.stage} · ${(pct * 100).toInt()}%"
         } else "Making it HD for Status" to buildString {
             if (state.parts > 1) append("Clip ${state.part} of ${state.parts} · ")
             else append(if (state.isVideo) "Video · " else "Photo · ")
@@ -369,10 +370,10 @@ private fun DeliveredBody(
         Thumb(state.thumbnail, true, done = true)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Sent to your WhatsApp", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+            Text("Request your HD video", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
             Spacer(Modifier.height(2.dp))
             Text(
-                if (state.clips.size > 1) "${state.clips.size} HD+ clips in the StatusClear chat" else "In the StatusClear chat, in full HD",
+                if (state.clips.size > 1) "${state.clips.size} clips · one request · 15 minutes" else "Send the video ID within 15 minutes",
                 fontSize = 14.sp, color = Palette.Muted
             )
         }
@@ -385,11 +386,11 @@ private fun DeliveredBody(
         Button(
             onClick = onOpenChat,
             colors = ButtonDefaults.buttonColors(containerColor = Palette.Green, contentColor = Color(0xFF04210F))
-        ) { Text("Open chat", fontWeight = FontWeight.SemiBold) }
+        ) { Text("Choose WhatsApp", fontWeight = FontWeight.SemiBold) }
     }
     if (nudge) {
         Spacer(Modifier.height(12.dp))
-        DonateNudge(onDonate, onNoDonate)
+        DonateNudge(Donate.successes(LocalContext.current), onDonate, onNoDonate)
     }
 }
 

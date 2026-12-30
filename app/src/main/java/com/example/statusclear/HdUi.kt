@@ -117,7 +117,7 @@ fun HdPlusCard(hd: HdUi, onConnect: () -> Unit, onOpenWhatsApp: () -> Unit, onCa
         when {
             hd.connected -> {
                 Text(
-                    if (hd.enabled) "New videos are sent to the StatusClear chat in WhatsApp at about 4× the quality, then posted to your Status from there."
+                    if (hd.enabled) "Send the prefilled video ID from your linked WhatsApp to get each upload."
                     else "HD+ is off. Videos are made on your phone only (Status-safe).",
                     color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp
                 )
@@ -135,7 +135,7 @@ fun HdPlusCard(hd: HdUi, onConnect: () -> Unit, onOpenWhatsApp: () -> Unit, onCa
             }
             else -> {
                 Text(
-                    "WhatsApp squeezes videos you upload from your phone. With HD+, StatusClear's WhatsApp number sends your video to you instead, so it keeps its quality. Connect once, then use StatusClear as usual.",
+                    "WhatsApp squeezes videos you upload from your phone. With HD+, StatusClear's WhatsApp number sends your video to you instead, so it keeps its quality. Connect once, then request each video in the chat.",
                     color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp
                 )
                 Spacer(Modifier.height(12.dp))
@@ -159,7 +159,7 @@ fun HdPlusCard(hd: HdUi, onConnect: () -> Unit, onOpenWhatsApp: () -> Unit, onCa
             text = {
                 Text(
                     "• Your video is still prepared on this phone. Only the finished clip is uploaded.\n" +
-                        "• Our server sends it to your WhatsApp from the StatusClear number, then deletes it.\n" +
+                        "• Send the video ID from your linked account within 15 minutes. Unclaimed uploads expire.\n" +
                         "• We keep only a random ID for this phone and the chat it's connected to.\n" +
                         "• Offline mode stays available and never goes online.",
                     lineHeight = 20.sp
@@ -240,7 +240,7 @@ fun WhatsNewCard(onClose: () -> Unit) {
 // ---------------------------------------------------------------- settings
 
 @Composable
-fun SettingsCard(partSeconds: Int, onPartSeconds: (Int) -> Unit, autoUpdate: Boolean, onAutoUpdate: (Boolean) -> Unit, onDonate: (() -> Unit)? = null) {
+fun SettingsCard(partSeconds: Int, onPartSeconds: (Int) -> Unit, autoUpdate: Boolean, onAutoUpdate: (Boolean) -> Unit) {
     SectionCard {
         Text("Settings", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Spacer(Modifier.height(12.dp))
@@ -271,63 +271,65 @@ fun SettingsCard(partSeconds: Int, onPartSeconds: (Int) -> Unit, autoUpdate: Boo
             }
             Switch(checked = autoUpdate, onCheckedChange = onAutoUpdate, colors = SwitchDefaults.colors(checkedTrackColor = Palette.Green))
         }
-        if (onDonate != null) {
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Support StatusClear", fontWeight = FontWeight.Medium)
-                    Text("Free, no ads. Donations keep it running.", color = Palette.Muted, fontSize = 13.sp)
-                }
-                TextButton(onClick = onDonate) { Text("Donate", color = Palette.Green, fontWeight = FontWeight.SemiBold) }
-            }
-        }
     }
 }
 
 // ---------------------------------------------------------------- donate
 
-/** Why people should chip in, in the maker's words. Shown on the home card. */
-const val DONATE_WHY =
-    "StatusClear is free, with no ads and no payment wall, and it stays that way. " +
-        "Donations keep HD+ running: the server and the WhatsApp number that sends your videos. " +
-        "Every gift, big or small, helps keep it working for everyone."
-
+/**
+ * The quiet, always-there line on Home, right under the pick tiles: seen on every visit,
+ * small enough to never compete with the main job. Ambient presence, not an interruption —
+ * people act on it when the thought is already theirs.
+ */
 @Composable
-fun SupportCard(onDonate: () -> Unit) {
-    SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Palette.GreenDim),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Favorite, null, tint = Palette.Green, modifier = Modifier.size(18.dp)) }
-            Spacer(Modifier.width(12.dp))
-            Text("Keep StatusClear free", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(DONATE_WHY, color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp)
-        Spacer(Modifier.height(12.dp))
-        GreenButton("Support StatusClear", onDonate)
+fun SupportStrip(onDonate: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onDonate() }
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Favorite, null, tint = Palette.Green, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Free forever, no ads — kept alive by people who chip in",
+            color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f)
+        )
+        Text("Chip in ›", color = Palette.Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
-/** The one-time ask, after the person's 5th Status. */
+/**
+ * The real ask, on the Done screen right after a clip is ready: the person just felt the
+ * value, so gratitude is fresh and the ask reads as reciprocity, not advertising.
+ * Personal (a named maker, their own count), concrete (what the money pays for), and
+ * pressure-free ("stays free either way") — autonomy is what makes people give willingly.
+ */
 @Composable
-fun DonateNudge(onDonate: () -> Unit, onDismiss: () -> Unit) {
+fun DonateNudge(statusesMade: Int, onDonate: () -> Unit, onDismiss: () -> Unit) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Favorite, null, tint = Palette.Green, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
-            Text("Enjoying StatusClear?", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("That sharp Status costs a little to keep free", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "You've made $statusesMade Statuses with StatusClear. I'm Victor — I built it alone " +
+                "in Lagos so nobody has to pay, or watch ads, just to post in HD. Keeping HD+ alive " +
+                "costs real money every month — hosting for the server, plus the WhatsApp number it sends from. " +
+                "Gifts from people like you are what cover it. If StatusClear has helped you, a small gift — whatever " +
+                "you can — keeps it free for you, and for the next person too.",
+            color = Palette.Muted, fontSize = 13.sp, lineHeight = 19.sp
+        )
         Spacer(Modifier.height(6.dp))
         Text(
-            "It's free and has no ads because people chip in. If it helped you, a small donation keeps it going.",
-            color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp
+            "No pressure at all: it stays free either way.",
+            color = Palette.Muted, fontSize = 13.sp, lineHeight = 19.sp
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            GreenButton("Donate", onDonate)
-            TextButton(onClick = onDismiss) { Text("Not now", color = Palette.Muted) }
+            GreenButton("Chip in", onDonate)
+            TextButton(onClick = onDismiss) { Text("Maybe later", color = Palette.Muted) }
         }
     }
 }
@@ -341,14 +343,14 @@ fun HdDeliveredCard(clips: Int, onOpenChat: () -> Unit) {
             Icon(Icons.Filled.CheckCircle, null, tint = Palette.Green, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("Sent to your WhatsApp", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(if (clips > 1) "$clips HD+ clips in the StatusClear chat" else "In the StatusClear chat, in full HD", color = Palette.Muted, fontSize = 13.sp)
+                Text("Request your HD video", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(if (clips > 1) "$clips clips · one request · 15 minutes" else "Send the video ID within 15 minutes", color = Palette.Muted, fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
         ForwardSteps(clips)
         Spacer(Modifier.height(12.dp))
-        GreenButton("Open chat", onOpenChat)
+        GreenButton("Choose WhatsApp", onOpenChat)
     }
 }
 
@@ -360,9 +362,9 @@ fun HdDeliveredCard(clips: Int, onOpenChat: () -> Unit) {
 @Composable
 fun ForwardSteps(clips: Int) {
     val steps = listOf(
-        "Open the StatusClear chat",
+        "Open your linked WhatsApp and tap Send on the prefilled message",
         if (clips > 1) "Long-press the first clip, then tap the others in order" else "Long-press the video",
-        "Tap Forward ↪, choose My status, then Send"
+        "Forward the reply to a chat or My status"
     )
     steps.forEachIndexed { i, step ->
         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {

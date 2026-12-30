@@ -32,10 +32,9 @@ object Updates {
 
     /** Shown once after updating to this version. Keep in step with version.json. */
     val WHATS_NEW = listOf(
-        "HD+ mode: connect WhatsApp once and your videos arrive in full HD (optional).",
-        "Status clips are now up to 90 seconds, so long videos need fewer posts.",
-        "Sharper offline videos (720p, more detail at the same size).",
-        "StatusClear now tells you when an update is out."
+        "Trim videos, add music from your phone and put text on videos or photos.",
+        "Add a caption and send the prepared video ID from your linked WhatsApp or WhatsApp Business chat to receive your HD+ clips.",
+        "Join the StatusClear community for updates and feedback, or chip in to keep HD+ running."
     )
 
     data class Release(

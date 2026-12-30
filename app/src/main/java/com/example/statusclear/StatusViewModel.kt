@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 data class Clip(
     val result: Transcoder.PartResult,
     val galleryUri: Uri?,
-    val thumbnail: Bitmap?
+    val thumbnail: Bitmap?,
+    val caption: String = ""
 )
 
 sealed interface Screen {
@@ -34,8 +35,13 @@ sealed interface Screen {
         /** Landscape / non-9:16 only: crop to fill the screen instead of black bars. */
         val fill: Boolean = false,
         /** Send through HD+ (only offered when WhatsApp is connected). */
-        val hdPlus: Boolean = false
-    ) : Screen
+        val hdPlus: Boolean = false,
+        val edits: Edits = Edits()
+    ) : Screen {
+        val selectedInfo get() = if (info.isVideo) info.copy(
+            durationMs = (edits.endMs ?: info.durationMs) - edits.startMs
+        ) else info
+    }
     data class Working(
         val ready: Ready,
         val progress: Float = 0f,
@@ -93,6 +99,11 @@ class StatusViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun edit(edits: Edits) = _state.update { state ->
+        val ready = state.screen as? Screen.Ready ?: return@update state
+        state.copy(screen = ready.copy(edits = edits))
+    }
+
     fun setZoomText(on: Boolean) = _state.update { s ->
         val r = s.screen as? Screen.Ready ?: return@update s
         s.copy(screen = r.copy(zoomText = on))
@@ -142,7 +153,7 @@ class StatusViewModel(app: Application) : AndroidViewModel(app) {
         val ready = _state.value.screen as? Screen.Ready ?: return
         val ctx = getApplication<Application>()
         cancelFlag.set(false)
-        _state.value = UiState(Screen.Working(ready, parts = ready.info.partCount))
+        _state.value = UiState(Screen.Working(ready, parts = ready.selectedInfo.partCount))
         job = viewModelScope.launch {
             if (Transcoder.needsFraming(ready.info.width, ready.info.height)) Prefs.setFill(ctx, ready.fill)
             val outcome = withContext(Dispatchers.Default) {
@@ -176,10 +187,10 @@ class StatusViewModel(app: Application) : AndroidViewModel(app) {
     /** HD+: send the finished clips to the WhatsApp chat. */
     private suspend fun deliver(ready: Screen.Ready, clips: List<Clip>) {
         val ctx = getApplication<Application>()
-        _state.value = UiState(Screen.Working(ready, progress = 0f, parts = clips.size, stage = "Sending to WhatsApp"))
+        _state.value = UiState(Screen.Working(ready, progress = 0f, parts = clips.size, stage = "Uploading to StatusClear"))
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                HdPlus.deliver(ctx, clips.map { it.result.file }, cancelFlag::get) { p, label ->
+                HdPlus.deliver(ctx, clips.map { it.result.file }, cancelFlag::get, ready.edits.caption) { p, label ->
                     _state.update { s ->
                         val w = s.screen as? Screen.Working ?: return@update s
                         s.copy(screen = w.copy(progress = p, stage = label))
@@ -243,16 +254,17 @@ internal fun makeStatusClips(
         .replace(Regex("[^A-Za-z0-9._-]+"), "_").take(40) +
         if (quality == Transcoder.Quality.HD_PLUS) "-hd" else ""
     val parts = if (ready.info.isVideo) {
-        Transcoder.transcodeVideo(ctx, ready.uri, ready.fill, outDir, base, isCancelled, quality, onProgress)
+        Transcoder.transcodeVideo(ctx, ready.uri, ready.fill, outDir, base, isCancelled, quality, ready.edits, onProgress)
     } else {
-        listOf(Transcoder.transcodeImage(ctx, ready.uri, ready.zoomText, ready.fill, outDir, base, isCancelled, quality) { p -> onProgress(p, 1, 1) })
+        listOf(Transcoder.transcodeImage(ctx, ready.uri, ready.zoomText, ready.fill, outDir, base, isCancelled, quality, ready.edits) { p -> onProgress(p, 1, 1) })
     }
     check(parts.isNotEmpty()) { "No clips were made." }
     return parts.map { part ->
         Clip(
             part,
             runCatching { Transcoder.saveToMediaStore(ctx, part.file, part.file.name) }.getOrNull(),
-            Transcoder.loadFileThumbnail(part.file)
+            Transcoder.loadFileThumbnail(part.file),
+            if (part.index == 1) ready.edits.caption else ""
         )
     }
 }

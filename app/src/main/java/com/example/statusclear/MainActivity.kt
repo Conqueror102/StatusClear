@@ -103,7 +103,8 @@ class MainActivity : ComponentActivity() {
                 donateOn = donateOn,
                 openDonate = { Donate.open(this); nudgeDismissed = true },
                 // Re-checked whenever the screen changes (the count goes up when a Status is ready).
-                donateNudge = !nudgeDismissed && remember(state.screen) { Donate.shouldNudge(this) },
+                donateNudge = !nudgeDismissed && state.screen is Screen.Done && remember(state.screen, donateOn) { Donate.shouldNudge(this) },
+                donateCount = remember(state.screen) { Donate.successes(this) },
                 dismissDonateNudge = { Donate.setNudged(this); nudgeDismissed = true }
             )
             StatusClearTheme { StatusClearApp(state, vm, actions) }
@@ -194,13 +195,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openWhatsAppLink(link: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { Sharing.isInstalled(this, it) }?.let { intent.setPackage(it) }
-        runCatching { startActivity(intent) }.onFailure {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-        }
-    }
+    private fun openWhatsAppLink(link: String) = HdPlus.openLink(this, link)
 
     // ---------------------------------------------------------------- updates
 

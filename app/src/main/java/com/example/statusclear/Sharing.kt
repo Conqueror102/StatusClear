@@ -25,9 +25,9 @@ object Sharing {
      * stops, WhatsApp simply shows the normal "Send to" list instead.
      */
     fun shareClips(context: Context, clips: List<Clip>, toStatus: Boolean = false): Boolean =
-        shareUris(context, clips.mapNotNull { shareUri(context, it) }, toStatus)
+        shareUris(context, clips.mapNotNull { shareUri(context, it) }, toStatus, clips.firstOrNull()?.caption.orEmpty())
 
-    fun shareUris(context: Context, uris: List<Uri>, toStatus: Boolean = false): Boolean {
+    fun shareUris(context: Context, uris: List<Uri>, toStatus: Boolean = false, caption: String = ""): Boolean {
         if (uris.isEmpty()) {
             Toast.makeText(context, "Couldn't find the clips to share. Try making them again.", Toast.LENGTH_LONG).show()
             return false
@@ -39,6 +39,7 @@ object Sharing {
         }
         val intent = base.apply {
             type = "video/mp4"
+            if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
             // ClipData is what actually carries the read grant on modern Android.
             clipData = ClipData.newRawUri(null, uris[0]).also { cd -> uris.drop(1).forEach { cd.addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

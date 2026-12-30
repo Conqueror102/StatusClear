@@ -398,16 +398,22 @@ object Transcoder {
         baseName: String,
         isCancelled: () -> Boolean,
         quality: Quality = Quality.OFFLINE,
+        edits: Edits = Edits(),
         onProgress: (Float, Int, Int) -> Unit
     ): List<PartResult> {
         val info = probeSource(context, uri, true)
-        val totalUs = info.durationMs * 1000L
+        val endMs = minOf(info.durationMs, edits.endMs ?: info.durationMs)
+        val totalUs = (endMs - edits.startMs) * 1000L
+        require(edits.startMs >= 0 && totalUs > 500_000) { "Choose a longer section of the video." }
         val starts = partStarts(totalUs)
         // FFmpeg can't read MP4s through the photo picker's content URIs (they often
         // aren't seekable: "moov atom not found"), so work from a private copy.
         val input = copyToCache(context, uri, isCancelled)
         try {
-            return encodeVideoParts(info, input.absolutePath, fill, starts, totalUs, outDir, baseName, isCancelled, quality, onProgress)
+            return withLayers(context, edits, quality.videoW, quality.videoH, isCancelled) { layers ->
+                encodeVideoParts(info, input.absolutePath, fill, starts, totalUs, outDir, baseName, isCancelled,
+                    quality, edits.startMs * 1000L, layers, onProgress)
+            }
         } finally {
             input.delete()
         }
@@ -415,7 +421,6 @@ object Transcoder {
 
     private fun copyToCache(context: Context, uri: Uri, isCancelled: () -> Boolean): File {
         val dir = File(context.cacheDir, "input").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() } // leftovers from a crash
         val file = File(dir, "source-${System.nanoTime()}.mp4")
         try {
             val input = context.contentResolver.openInputStream(uri)
@@ -441,6 +446,52 @@ object Transcoder {
         return file
     }
 
+    private fun decimal(value: Double) = "%.6f".format(java.util.Locale.US, value)
+
+    // Render text once with Android fonts. The user's text never enters an FFmpeg expression.
+    private class Layers(val title: File?, val music: File?) {
+        fun arguments(filters: String, offset: Double, duration: Double, video: Boolean) = buildList {
+            if (title != null) addAll(listOf("-i", title.absolutePath))
+            if (music != null) addAll(listOf("-protocol_whitelist", "file", "-i", music.absolutePath))
+            if (title == null) {
+                addAll(listOf("-map", "0:v:0", "-vf", filters))
+            } else {
+                val graph = "[0:v]$filters[base];[base][1:v]overlay=0:0:eof_action=repeat[edited]"
+                addAll(listOf("-filter_complex", graph, "-map", "[edited]"))
+            }
+            if (music != null) {
+                val audioIndex = if (title == null) 1 else 2
+                val trim = "apad,atrim=start=${decimal(offset)}:duration=${decimal(duration)},asetpts=PTS-STARTPTS"
+                addAll(listOf("-map", "$audioIndex:a:0", "-af", trim, "-t", decimal(duration)))
+            } else if (video) {
+                addAll(listOf("-map", "0:a:0?"))
+            } else add("-an")
+        }
+    }
+
+    private fun <T> withLayers(ctx: Context, edits: Edits, width: Int, height: Int,
+                               cancelled: () -> Boolean, encode: (Layers) -> T): T {
+        var music: File? = null
+        var title: File? = null
+        try {
+            music = edits.music?.let { copyToCache(ctx, it, cancelled) }
+            if (edits.text.isNotBlank()) {
+                val image = edits.overlay(width, height)
+                val file = File.createTempFile("overlay-", ".png", ctx.cacheDir)
+                title = file
+                try {
+                    file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally {
+                    image.recycle()
+                }
+            }
+            return encode(Layers(title, music))
+        } finally {
+            music?.delete()
+            title?.delete()
+        }
+    }
+
     private fun encodeVideoParts(
         info: SourceInfo,
         input: String,
@@ -451,6 +502,8 @@ object Transcoder {
         baseName: String,
         isCancelled: () -> Boolean,
         quality: Quality,
+        trimStartUs: Long,
+        layers: Layers,
         onProgress: (Float, Int, Int) -> Unit
     ): List<PartResult> {
         val filters = buildList {
@@ -484,12 +537,11 @@ object Transcoder {
                 fun args() = buildList {
                     addAll(listOf("-hide_banner", "-y"))
                     // Seeking before -i is fast, and frame-accurate when re-encoding.
-                    if (startUs > 0) addAll(listOf("-ss", "%.3f".format(java.util.Locale.US, startUs / 1e6)))
+                    if (trimStartUs + startUs > 0) addAll(listOf("-ss", decimal((trimStartUs + startUs) / 1e6)))
                     addAll(listOf("-t", "%.3f".format(java.util.Locale.US, lenSec)))
                     addAll(listOf("-i", input))
-                    addAll(listOf("-map", "0:v:0", "-map", "0:a:0?"))
-                    addAll(listOf("-vf", filters))
-                    if (safeAudio) addAll(listOf("-af", safeStereo(info.audioChannels)))
+                    addAll(layers.arguments(filters, startUs / 1e6, lenSec, video = true))
+                    if (safeAudio && layers.music == null) addAll(listOf("-af", safeStereo(info.audioChannels)))
                     addAll(x264Args(quality.videoCrf, maxrate, bufsize, quality.preset))
                     addAll(audioArgs(quality.audioKbps))
                     addAll(listOf("-map_metadata", "-1", "-movflags", "+faststart"))
@@ -525,6 +577,7 @@ object Transcoder {
         baseName: String,
         isCancelled: () -> Boolean,
         quality: Quality = Quality.OFFLINE,
+        edits: Edits = Edits(),
         onProgress: (Float) -> Unit
     ): PartResult {
         // Decode ourselves so EXIF rotation and the "zoom into text" crop apply, then
@@ -536,17 +589,21 @@ object Transcoder {
             png.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             outFile.delete()
-            encodeUnderStatusLimit(outFile, IMAGE_SECONDS.toDouble(), quality.photoMaxrate, quality.limitKbps) { maxrate ->
-                val bufsize = quality.photoBufsize * maxrate / quality.photoMaxrate
-                val args = buildList {
-                    addAll(listOf("-hide_banner", "-y"))
-                    addAll(listOf("-loop", "1", "-framerate", "30", "-t", "$IMAGE_SECONDS", "-i", png.absolutePath))
-                    addAll(listOf("-vf", frameFilter(fill, OUT_W, OUT_H) + ",format=yuv420p"))
-                    addAll(x264Args(quality.photoCrf, maxrate, bufsize, quality.preset))
-                    addAll(listOf("-an", "-map_metadata", "-1", "-movflags", "+faststart"))
-                    add(outFile.absolutePath)
+            withLayers(context, edits, OUT_W, OUT_H, isCancelled) { layers ->
+                encodeUnderStatusLimit(outFile, IMAGE_SECONDS.toDouble(), quality.photoMaxrate, quality.limitKbps) { maxrate ->
+                    val bufsize = quality.photoBufsize * maxrate / quality.photoMaxrate
+                    val args = buildList {
+                        addAll(listOf("-hide_banner", "-y"))
+                        addAll(listOf("-loop", "1", "-framerate", "30", "-t", "$IMAGE_SECONDS", "-i", png.absolutePath))
+                        val filters = frameFilter(fill, OUT_W, OUT_H) + ",format=yuv420p"
+                        addAll(layers.arguments(filters, 0.0, IMAGE_SECONDS.toDouble(), video = false))
+                        if (layers.music != null) addAll(audioArgs(quality.audioKbps))
+                        addAll(x264Args(quality.photoCrf, maxrate, bufsize, quality.preset))
+                        addAll(listOf("-map_metadata", "-1", "-movflags", "+faststart"))
+                        add(outFile.absolutePath)
+                    }
+                    runFfmpeg(args, isCancelled) { sec -> onProgress((sec / IMAGE_SECONDS).toFloat().coerceIn(0f, 1f)) }
                 }
-                runFfmpeg(args, isCancelled) { sec -> onProgress((sec / IMAGE_SECONDS).toFloat().coerceIn(0f, 1f)) }
             }
         } catch (e: Exception) {
             outFile.delete()

@@ -126,7 +126,7 @@ object QuickJob {
             if (!hd) return Quick.Done(thumb, clips).also { Donate.recordSuccess(app); _state.value = it }
 
             // HD+: send to the WhatsApp chat.
-            Quick.Working(thumb, video, progress = 0f, parts = clips.size, stage = "Sending to WhatsApp").also { _state.value = it; onProgress(it) }
+            Quick.Working(thumb, video, progress = 0f, parts = clips.size, stage = "Uploading to StatusClear").also { _state.value = it; onProgress(it) }
             val delivered = runCatching {
                 HdPlus.deliver(app, clips.map { it.result.file }, stale) { p, label ->
                     if (stale()) return@deliver
@@ -228,13 +228,13 @@ class QuickShareService : Service() {
 
     private fun working(w: Quick.Working?) = NotificationCompat.Builder(this, CHANNEL_WORKING)
         .setSmallIcon(R.drawable.ic_notify)
-        .setContentTitle(if (w?.stage != null) "Sending to your WhatsApp" else "Making it HD for Status")
+        .setContentTitle(if (w?.stage != null) "Uploading to StatusClear" else "Making it HD for Status")
         .setContentText(
             when {
                 w == null -> "Getting it ready…"
                 w.stage != null -> "${w.stage} · ${(w.progress * 100).toInt()}%"
                 w.parts > 1 -> "Clip ${w.part} of ${w.parts} · ${(w.progress * 100).toInt()}%"
-                HdPlus.isOn(this) -> "${(w.progress * 100).toInt()}% · then it's sent to your WhatsApp"
+                HdPlus.isOn(this) -> "${(w.progress * 100).toInt()}% · then request it in WhatsApp"
                 else -> "${(w.progress * 100).toInt()}% · WhatsApp opens when you come back"
             }
         )
@@ -256,14 +256,14 @@ class QuickShareService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(
                 when {
-                    done.delivery != null -> "Your HD video is in WhatsApp"
+                    done.delivery != null -> "Your HD video is ready to request"
                     done.hdError != null -> "Couldn't send it through HD+"
                     else -> "Your Status is ready"
                 }
             )
             .setContentText(
                 when {
-                    done.delivery != null -> "Forward it from the chat to My status"
+                    done.delivery != null -> "Tap to request it from your linked account"
                     done.hdError != null -> done.hdError
                     done.clips.size > 1 -> "${done.clips.size} HD clips · tap to post"
                     else -> "Tap to post it to WhatsApp"

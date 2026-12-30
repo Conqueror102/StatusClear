@@ -1,6 +1,5 @@
 package com.example.statusclear
 
-import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,11 +38,12 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,8 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -93,8 +90,8 @@ object Palette {
     val Card = Color(0xFF171C23)
     val CardHi = Color(0xFF1F262F)
     val Line = Color(0xFF2A323C)
-    val Green = Color(0xFF25D366)
-    val GreenDim = Color(0xFF123322)
+    val Green = Color(0xFF54EDAB)
+    val GreenDim = Color(0xFF16382F)
     val Text = Color(0xFFF1F4F7)
     val Muted = Color(0xFF8B95A1)
     val Danger = Color(0xFFFF6B6B)
@@ -155,6 +152,7 @@ class UiActions(
     val donateOn: Boolean = false,
     val openDonate: () -> Unit = {},
     val donateNudge: Boolean = false,
+    val donateCount: Int = 0,
     val dismissDonateNudge: () -> Unit = {}
 )
 
@@ -177,20 +175,19 @@ fun StatusClearApp(state: UiState, vm: StatusViewModel, actions: UiActions) {
     Scaffold(
         containerColor = Palette.Bg,
         topBar = {
-            TopAppBar(
+            if (screen !is Screen.Ready) TopAppBar(
                 title = {
                     if (screen is Screen.Home) BrandTitle() else Text(
                         when (screen) {
-                            is Screen.Ready -> if (screen.info.isVideo) "Your video" else "Your photo"
                             is Screen.Working -> "Preparing"
-                            is Screen.Done -> "Ready to post"
+                            is Screen.Done -> if (screen.delivery != null) "Collect your clips" else "Ready to post"
                             else -> ""
                         },
                         fontWeight = FontWeight.SemiBold
                     )
                 },
                 navigationIcon = {
-                    if (screen is Screen.Ready || screen is Screen.Done) {
+                    if (screen is Screen.Done) {
                         IconButton(onClick = vm::reset) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Start over") }
                     }
                 },
@@ -199,13 +196,6 @@ fun StatusClearApp(state: UiState, vm: StatusViewModel, actions: UiActions) {
         },
         bottomBar = {
             when (screen) {
-                is Screen.Ready -> BottomAction {
-                    PrimaryButton(
-                        text = if (screen.info.isVideo && screen.info.partCount > 1) "Make ${screen.info.partCount} HD clips" else "Make HD Status",
-                        icon = Icons.Filled.AutoAwesome,
-                        onClick = vm::start
-                    )
-                }
                 is Screen.Done -> if (screen.delivery == null && screen.hdError == null) BottomAction {
                     PrimaryButton(
                         text = if (screen.clips.size > 1) "Share all ${screen.clips.size} to WhatsApp" else "Share to WhatsApp",
@@ -230,7 +220,7 @@ fun StatusClearApp(state: UiState, vm: StatusViewModel, actions: UiActions) {
                 when (s) {
                     Screen.Home -> HomeScreen(actions)
                     Screen.Loading -> CenterBox { CircularProgressIndicator() }
-                    is Screen.Ready -> ReadyScreen(s, vm::setZoomText, vm::setFill, vm::setHdPlus, actions)
+                    is Screen.Ready -> Editor(s, vm, actions.hd.connected)
                     is Screen.Working -> WorkingScreen(s) { confirmCancel = true }
                     is Screen.Done -> DoneScreen(s, actions, vm, vm::retrySave, vm::reset)
                 }
@@ -284,20 +274,16 @@ private fun HomeScreen(actions: UiActions) {
         Spacer(Modifier.height(4.dp))
         UpdateCard(actions.update, actions.updateNow, actions.updateLater)
         if (actions.whatsNew) WhatsNewCard(actions.closeWhatsNew)
-        Text("Post a sharp Status,\nnot a blurry one.", fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
-        Text(
-            "WhatsApp squeezes anything that doesn't fit its limits. We resize it to exactly what it expects, so it stays clear.",
-            color = Palette.Muted, fontSize = 15.sp, lineHeight = 21.sp
-        )
-        Spacer(Modifier.height(4.dp))
+        Text("Create a status", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Pick a video or photo to start editing.", color = Palette.Muted, fontSize = 15.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PickTile(
                 Modifier.weight(1f), Icons.Filled.Videocam, "Video",
-                "Long videos are split into ${actions.partSeconds}-second clips", actions.pickVideo
+                "Trim, add music and text", actions.pickVideo
             )
             PickTile(
                 Modifier.weight(1f), Icons.Filled.Image, "Photo",
-                "Pictures and screenshots", actions.pickPhoto
+                "Make a 5-second clip", actions.pickPhoto
             )
         }
         TextButton(
@@ -308,17 +294,10 @@ private fun HomeScreen(actions: UiActions) {
             Spacer(Modifier.width(8.dp))
             Text("Can't see it? Browse all files")
         }
-        SectionCard {
-            Text("How it works", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Spacer(Modifier.height(12.dp))
-            StepRow(1, "Pick a video or photo", "Here, or faster: in your Gallery tap Share → HD Status.")
-            val hdOn = actions.hd.connected && actions.hd.enabled
-            StepRow(2, "We prepare it", if (hdOn) "On your phone, then HD+ sends it to your WhatsApp." else "Right on your phone — nothing is uploaded.")
-            StepRow(3, "Post to My status", "WhatsApp opens ready to send. It stays sharp.", last = true)
-        }
+        if (actions.donateOn) SupportStrip(actions.openDonate)
         HdPlusCard(actions.hd, actions.connectHd, actions.openHdWhatsApp, actions.cancelHd, actions.setHdEnabled, actions.disconnectHd)
-        SettingsCard(actions.partSeconds, actions.setPartSeconds, actions.autoUpdate, actions.setAutoUpdate, actions.openDonate.takeIf { actions.donateOn })
-        if (actions.donateOn) SupportCard(actions.openDonate)
+        CommunityCard()
+        SettingsCard(actions.partSeconds, actions.setPartSeconds, actions.autoUpdate, actions.setAutoUpdate)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -342,6 +321,27 @@ private fun HomeScreen(actions: UiActions) {
                 Text("Check for updates", fontSize = 12.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun CommunityCard() {
+    val context = LocalContext.current
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Groups, null, tint = Palette.Green, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("StatusClear community", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Get release updates, report issues and suggest what we should build next.",
+            color = Color.LightGray, fontSize = 14.sp, lineHeight = 20.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { HdPlus.openLink(context, "https://chat.whatsapp.com/IYx36tYACw2JL1idnSXDvp?s=cl&p=a&iam=2") },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("Join the WhatsApp group", color = Palette.Green) }
     }
 }
 
@@ -386,144 +386,6 @@ internal fun StepRow(n: Int, title: String, body: String, last: Boolean = false)
 
 // ---------------------------------------------------------------- ready
 
-@Composable
-private fun ReadyScreen(r: Screen.Ready, onZoom: (Boolean) -> Unit, onFill: (Boolean) -> Unit, onHdPlus: (Boolean) -> Unit, actions: UiActions) {
-    val preview = remember(r.thumbnail, r.zoomText) {
-        val t = r.thumbnail
-        if (t != null && r.zoomText && !r.info.isVideo) {
-            val c = Transcoder.cropRect(t.width, t.height)
-            runCatching { Bitmap.createBitmap(t, c.left, c.top, c.width(), c.height()) }.getOrDefault(t)
-        } else t
-    }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Status is portrait 9:16. Anything else gets framed: whole picture with black
-        // bars, or cropped to fill. (Landscape posted as-is was cut to 640x360 by Status.)
-        val needsFrame = (r.zoomText && !r.info.isVideo) || Transcoder.needsFraming(r.info.width, r.info.height)
-        val fill = needsFrame && r.fill
-        PhonePreview(preview, fill, Modifier.widthIn(max = 220.dp).fillMaxWidth(0.62f))
-        Text(
-            "Preview of how it will look on Status",
-            color = Palette.Muted, fontSize = 12.sp
-        )
-        SectionCard {
-            Text(r.info.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (r.info.isVideo) Chip(formatDuration(r.info.durationMs))
-                Chip("${r.info.width}×${r.info.height}")
-                if (r.info.sizeBytes > 0) Chip(formatSize(r.info.sizeBytes))
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.AutoAwesome, null, tint = Palette.Green, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    if (r.info.isVideo) {
-                        if (r.info.partCount > 1) "Becomes ${r.info.partCount} HD clips of up to ${actions.partSeconds} s each."
-                        else "Becomes 1 HD clip, ready for Status."
-                    } else "Becomes a sharp 5-second HD clip — photos stay crisper this way than as images.",
-                    fontSize = 14.sp, lineHeight = 19.sp
-                )
-            }
-        }
-        if (actions.hd.connected) {
-            SectionCard(Modifier.clickable { onHdPlus(!r.hdPlus) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.AutoAwesome, null, tint = if (r.hdPlus) Palette.Green else Palette.Muted)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Send with HD+", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (r.hdPlus) "Full HD, delivered to your WhatsApp chat" else "Off: made on your phone only (Status-safe)",
-                            color = Palette.Muted, fontSize = 13.sp
-                        )
-                    }
-                    Switch(
-                        checked = r.hdPlus,
-                        onCheckedChange = onHdPlus,
-                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.Green)
-                    )
-                }
-            }
-        }
-        if (needsFrame) {
-            SectionCard {
-                Text("Fit to Status screen", fontWeight = FontWeight.Medium)
-                Text(
-                    "Status is a tall screen. WhatsApp shrinks wide pictures, so we place yours in a tall frame.",
-                    color = Palette.Muted, fontSize = 13.sp, lineHeight = 18.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FrameOption(Modifier.weight(1f), "Whole picture", "Black bars above and below", !r.fill) { onFill(false) }
-                    FrameOption(Modifier.weight(1f), "Fill screen", "Crops the sides", r.fill) { onFill(true) }
-                }
-            }
-        }
-        if (!r.info.isVideo) {
-            SectionCard(Modifier.clickable { onZoom(!r.zoomText) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.ZoomIn, null, tint = Palette.Muted)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Zoom into text", fontWeight = FontWeight.Medium)
-                        Text("For screenshots with small writing", color = Palette.Muted, fontSize = 13.sp)
-                    }
-                    Switch(
-                        checked = r.zoomText,
-                        onCheckedChange = onZoom,
-                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.Green)
-                    )
-                }
-            }
-        }
-        TextButton(onClick = if (r.info.isVideo) actions.pickVideo else actions.pickPhoto) {
-            Text("Choose a different ${if (r.info.isVideo) "video" else "photo"}")
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun FrameOption(modifier: Modifier, title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) Palette.GreenDim else Palette.CardHi)
-            .border(1.5.dp, if (selected) Palette.Green else Palette.Line, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(12.dp)
-    ) {
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = if (selected) Palette.Green else Palette.Text)
-        Text(subtitle, color = Palette.Muted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun PhonePreview(bitmap: Bitmap?, fill: Boolean, modifier: Modifier) {
-    Box(
-        modifier
-            .aspectRatio(9f / 16f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.Black)
-            .border(1.dp, Palette.Line, RoundedCornerShape(20.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        if (bitmap != null) {
-            Image(
-                bitmap.asImageBitmap(), null, Modifier.fillMaxSize(),
-                contentScale = if (fill) ContentScale.Crop else ContentScale.Fit
-            )
-        } else {
-            Icon(Icons.Filled.Image, null, tint = Palette.Muted, modifier = Modifier.size(40.dp))
-        }
-    }
-}
-
 // ---------------------------------------------------------------- working
 
 @Composable
@@ -554,7 +416,7 @@ private fun WorkingScreen(w: Screen.Working, onCancel: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            if (w.stage != null) "Uploading the finished clip. It arrives in the StatusClear chat in WhatsApp."
+            if (w.stage != null) "Next, send the video ID from your linked WhatsApp account."
             else "Keep StatusClear open. Everything happens on your phone, so it can take a minute for long videos.",
             color = Palette.Muted, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 20.sp
         )
@@ -611,6 +473,8 @@ private fun DoneScreen(d: Screen.Done, actions: UiActions, vm: StatusViewModel, 
             d.clips.forEachIndexed { i, clip -> ClipRow(i, d.clips.size, clip, actions, canShare = !hd) }
         }
 
+        if (actions.donateNudge) DonateNudge(actions.donateCount, actions.openDonate, actions.dismissDonateNudge)
+
         if (!hd) SectionCard {
             Row(
                 Modifier.fillMaxWidth().clickable { showHelp = !showHelp },
@@ -628,7 +492,6 @@ private fun DoneScreen(d: Screen.Done, actions: UiActions, vm: StatusViewModel, 
                 }
             }
         }
-        if (actions.donateNudge) DonateNudge(actions.openDonate, actions.dismissDonateNudge)
         TextButton(onClick = onNew, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Make another")
         }

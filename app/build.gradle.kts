@@ -13,8 +13,8 @@ android {
         applicationId = "com.conqueror102.statusclear"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.5.2"
+        versionCode = 9
+        versionName = "1.6.0"
     }
 
     // FFmpeg + x264 native code is ~30 MB per CPU type, so build one APK per type:
