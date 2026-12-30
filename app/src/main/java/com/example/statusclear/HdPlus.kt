@@ -32,7 +32,7 @@ import java.net.URL
 object HdPlus {
     private const val TAG = "StatusClear"
     /** Used until the website's version.json says otherwise (see [Updates]). */
-    const val DEFAULT_SERVER = "https://statusclear-hd.onrender.com"
+    const val DEFAULT_SERVER = "https://statusclear-hd-46vd.onrender.com"
 
     class HdError(message: String, val httpCode: Int = 0) : IOException(message)
 

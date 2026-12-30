@@ -3,7 +3,7 @@
 // the person's chat → they forward them to My status.
 import { CancelledError, inspect, makeClips, needsFraming, partStarts, unsupportedReason } from './encoder.js'
 
-const SERVER = 'https://statusclear-hd.onrender.com'
+const SERVER = 'https://statusclear-hd-46vd.onrender.com'
 const $ = (id) => document.getElementById(id)
 const screens = ['install', 'unsupported', 'home', 'preview', 'working', 'done', 'failed']
 

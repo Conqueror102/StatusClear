@@ -5,7 +5,7 @@ main = "worker.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-HD_SERVER_URL = "https://statusclear-hd.onrender.com"
+HD_SERVER_URL = "https://statusclear-hd-46vd.onrender.com"
 
 [triggers]
 crons = ["*/5 * * * *"]
