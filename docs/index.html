@@ -57,12 +57,12 @@
       "@id": "https://statusclear.hub2.workers.dev/#app",
       "name": "StatusClear",
       "alternateName": "StatusClear: HD WhatsApp Status",
-      "description": "StatusClear stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone in WhatsApp's portrait Status format (photos 1080×1920, videos 720×1280 for more detail per pixel) under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. With the optional HD+ mode, clips are made at 1080×1920 and about 6 Mbps and delivered through the StatusClear WhatsApp number; forwarded to My status, they post with no compression at all. Also available for iPhone as a web app. Free, no ads, open source. A free alternative to PureStatus.",
+      "description": "StatusClear stops WhatsApp from blurring your Status. It re-encodes videos and photos on your phone in WhatsApp's portrait Status format (photos 1080×1920, videos 720×1280 for more detail per pixel) under WhatsApp Status's ~1.4 Mbps re-compression limit, so WhatsApp posts them untouched. In HD+ mode, prepare a full HD clip and request it from your linked WhatsApp chat. Also available for iPhone as a web app. Free, no ads, open source. A free alternative to PureStatus.",
       "url": "https://statusclear.hub2.workers.dev/",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Video editor",
       "operatingSystem": "Android 8.0 or newer; iOS 16.4 or newer (web app)",
-      "softwareVersion": "1.5.2",
+      "softwareVersion": "1.6.0",
       "fileSize": "35MB",
       "downloadUrl": "https://github.com/Conqueror102/StatusClear/releases/latest/download/StatusClear-arm64-v8a.apk",
       "installUrl": "https://statusclear.hub2.workers.dev/#install",
@@ -71,7 +71,7 @@
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "featureList": [
         "Posts WhatsApp Status videos and photos in full HD 1080×1920",
-        "HD+: your Status posts with no compression, at up to 4× the usual quality, delivered through the StatusClear WhatsApp number",
+        "HD+ prepares 1080p clips and replies to your request on WhatsApp",
         "iPhone web app: add it to your Home Screen from statusclear.hub2.workers.dev/app/",
         "Share straight from your Gallery: Share, HD Status, Send. No need to open the app",
         "Keeps working in the background and notifies you when your Status is ready",
@@ -130,7 +130,7 @@
         {
           "@type": "Question",
           "name": "Is StatusClear safe?",
-          "acceptedAnswer": { "@type": "Answer", "text": "By default StatusClear works offline and uploads nothing. Only if you turn on the optional HD+ mode does it upload the finished clip (never your original) to our server, which sends it to your own WhatsApp chat and then deletes it. It also checks our website once a day for updates, sending nothing about you; you can switch that off. The same check can show a donate link, which you're free to ignore. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install." }
+          "acceptedAnswer": { "@type": "Answer", "text": "By default StatusClear works offline and uploads nothing. Only if you turn on the optional HD+ mode does it upload the finished clip (never your original) to our server, which replies to your video request in WhatsApp and deletes the clip. Unclaimed clips expire after 15 minutes. It also checks our website once a day for updates, sending nothing about you; you can switch that off. The same check can show a donate link, which you're free to ignore. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install." }
         },
         {
           "@type": "Question",
@@ -145,7 +145,7 @@
         {
           "@type": "Question",
           "name": "What is HD+?",
-          "acceptedAnswer": { "@type": "Answer", "text": "HD+ is an optional mode for a Status with no compression at all. WhatsApp squeezes every video you upload from your phone, but it does not squeeze a video someone sends you. With HD+, StatusClear makes your clip in full HD 1080×1920 at up to 4× the usual quality, and the StatusClear WhatsApp number sends it to your own chat. You long-press it, tap Forward and choose My status. Forwarding reuses the same file, so your Status posts exactly as StatusClear made it." }
+          "acceptedAnswer": { "@type": "Answer", "text": "HD+ prepares a full HD clip on your phone. Send the prefilled request from your linked WhatsApp account within 15 minutes. Long-press the reply, tap Forward and choose My status." }
         },
         {
           "@type": "Question",
@@ -531,7 +531,7 @@
           Get it for iPhone
         </a>
       </div>
-      <a class="new-line" href="#hdplus"><span class="pill-new">New</span>HD+: your Status with no compression. Now on iPhone too.</a>
+      <a class="new-line" href="#hdplus"><span class="pill-new">New</span>Edit your Status on Android and iPhone.</a>
       <div class="proof">
         <span class="dl-count"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg><b class="tnum" data-downloads>—</b>&nbsp;<span data-downloads-word>downloads</span></span>
         <span class="sep"></span><span><b data-version>Latest</b> version</span>
@@ -615,7 +615,7 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <h2 id="hdplus-title">Your Status, exactly<br>as you made it.</h2>
-        <p class="lead">WhatsApp squeezes every video you upload from your phone. It doesn't squeeze a video someone sends you. So with HD+, StatusClear's WhatsApp number sends your video to you, and you forward it to your Status. No compression, at up to 4× the quality.</p>
+        <p class="lead">Make a full HD clip on your phone. Send the prepared request to StatusClear on WhatsApp and forward the reply to My status.</p>
       </div>
       <div class="hdp">
         <div class="hdp-compare reveal" aria-label="Quality comparison">
@@ -646,13 +646,13 @@
           <div class="hdp-col">
             <span class="hdp-tag good">Forwarded with HD+</span>
             <div class="hdp-shot sharp"><svg viewBox="0 0 180 320"><use href="#scene"/></svg><span>1080×1920</span></div>
-            <p>~6 Mbps, posted byte-for-byte as StatusClear made it.</p>
+            <p>Up to 6 Mbps for more detail during movement.</p>
           </div>
         </div>
         <ol class="qs-steps reveal" style="margin:0">
           <li><b>Connect WhatsApp once</b><span>Tap Connect, then Send. A message with your code is already typed for you.</span></li>
-          <li><b>Share your video to StatusClear</b><span>It's made full HD on your phone, then arrives in the StatusClear chat a moment later.</span></li>
-          <li><b>Long-press it &rarr; Forward &rarr; My status</b><span>Forwarding reuses the same file, so nothing is compressed. Don't save and re-share it: that uploads it again.</span></li>
+          <li><b>Edit and request your clips</b><span>Trim, add music, text or a caption, then prepare your clips. Open WhatsApp or WhatsApp Business and send the prefilled video ID from your linked account within 15 minutes.</span></li>
+          <li><b>Long-press it &rarr; Forward &rarr; My status</b><span>When StatusClear replies, forward your clip directly from the chat to keep more detail.</span></li>
         </ol>
       </div>
       <div class="ios reveal">
@@ -662,7 +662,7 @@
         </div>
         <a class="btn btn-dark" href="/app/"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.39-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>Get it for iPhone</a>
       </div>
-      <p class="qs-note" style="text-align:center">HD+ is optional and free, with a daily clip limit. Only the finished clip is uploaded (never your original), and it's deleted after sending.</p>
+      <p class="qs-note" style="text-align:center">HD+ is optional and free, with a daily clip limit. Only the finished clips and optional caption are uploaded. Clips are deleted after sending or when the request expires.</p>
     </div>
   </section>
 
@@ -815,13 +815,13 @@
         <details><summary>How do I post a WhatsApp Status in HD without losing quality?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Install StatusClear (free, Android). In your Gallery, tap Share on the video or photo and choose HD Status. StatusClear prepares it in full HD and opens WhatsApp straight on the Status screen: tap Send. You can switch apps while it works; a notification tells you when it's ready. Don't trim, crop or add text inside WhatsApp afterwards, because any edit makes WhatsApp re-encode it.</p></details>
         <details><summary>Is there a free alternative to PureStatus?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes. StatusClear does the same job of keeping WhatsApp Status videos and photos sharp, and it is completely free: no ads, no in-app purchases, no account and no watermark. It is open source and works offline on Android 8.0 or newer. StatusClear is an independent project and is not affiliated with PureStatus.</p></details>
         <details><summary>Is StatusClear really free? Does it have ads?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes, it is free, and there are no ads, no subscription, no in-app purchases and no account. It is open source under the GPL-3.0 license.</p></details>
-        <details><summary>Is StatusClear safe?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>By default StatusClear works offline and uploads nothing. Only if you turn on the optional HD+ mode does it upload the finished clip (never your original) to our server, which sends it to your own WhatsApp chat and then deletes it. It also checks our website once a day for updates, sending nothing about you; you can switch that off. The same check can show a donate link, which you're free to ignore. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install.</p></details>
+        <details><summary>Is StatusClear safe?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>By default StatusClear works offline and uploads nothing. Only if you turn on the optional HD+ mode does it upload the finished clip (never your original) to our server, which replies to your video request in WhatsApp and deletes the clip. Unclaimed clips expire after 15 minutes. It also checks our website once a day for updates, sending nothing about you; you can switch that off. The same check can show a donate link, which you're free to ignore. Its full source code is public on GitHub, every release is signed with the same developer key, and Google Play Protect scans it during install.</p></details>
         <details><summary>Why isn't StatusClear on the Play Store?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Not yet. Until then you install it from statusclear.hub2.workers.dev, which is why Android shows the unknown apps warning. Android shows that warning for every app installed from a website. Every update is signed with the same key, so new versions install cleanly over the old one.</p></details>
         <details><summary>Which download do I need?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Almost every phone from the last 7+ years needs the standard version, which is what the green button downloads. If your phone says “App not installed”, try the <a href="https://github.com/Conqueror102/StatusClear/releases/latest/download/StatusClear-armeabi-v7a.apk" style="text-decoration:underline">32-bit version for older phones</a>. All versions are on the <a href="https://github.com/Conqueror102/StatusClear/releases" target="_blank" rel="noopener" style="text-decoration:underline">releases page</a>.</p></details>
         <details><summary>Play Protect asked to scan the app. Is that a problem?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>No. Some phones ask to scan apps that are new to Google. Tap “Scan app” and it will check StatusClear and let it install.</p></details>
         <details><summary>Does StatusClear work with WhatsApp Business?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes. If WhatsApp isn't installed but WhatsApp Business is, StatusClear shares straight to it.</p></details>
         <details><summary>My Status still looks soft. Why?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Don't trim, crop or add text inside WhatsApp after sharing: any edit makes WhatsApp re-encode it. For wide pictures, try “Fill screen” so the picture uses the whole Status screen.</p></details>
-        <details><summary>What is HD+?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>An optional mode for a Status with no compression at all. WhatsApp squeezes every video you upload from your phone, but not a video someone sends you. With HD+, StatusClear makes your clip in full HD at up to 4× the usual quality, and the StatusClear WhatsApp number sends it to your own chat. Long-press it, tap Forward and choose My status. Forwarding reuses the same file, so your Status posts exactly as StatusClear made it. Only the finished clip is uploaded, and it's deleted after sending.</p></details>
+        <details><summary>What is HD+?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>HD+ prepares a full HD clip on your phone. Send the prefilled request from your linked WhatsApp account within 15 minutes. Long-press the reply, tap Forward and choose My status.</p></details>
         <details><summary>Is there an iPhone version?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>Yes. On your iPhone, open <a href="/app/" style="text-decoration:underline">statusclear.hub2.workers.dev/app</a> in Safari, tap Share, then <b>Add to Home Screen</b>. It works like an app and uses HD+, so your Status posts in full HD with no compression. It needs iOS 16.4 or newer.</p></details>
         <details><summary>Who made StatusClear?<span class="plus"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></summary><p>StatusClear was made by <a href="https://victor-onyemaechi.vercel.app" rel="author" style="text-decoration:underline">Victor Conqueror</a> (<a href="https://github.com/Conqueror102" style="text-decoration:underline">Conqueror102</a> on GitHub), an independent full-stack developer.</p></details>
       </div>
