@@ -39,8 +39,11 @@ export class Queue {
         job.status = status
         job.error = error
         job.finishedAt = Date.now()
-        this.waiting.splice(this.waiting.indexOf(job), 1)
-        await rm(job.path, { force: true })
+        this.waiting.shift()
+        delete job.caption
+        delete job.replyTo
+        delete job.meta
+        await rm(job.path, { force: true }).catch(() => this.log.warn('clip cleanup failed'))
     }
 
     async kick() {
@@ -59,10 +62,10 @@ export class Queue {
                 }
                 job.status = 'sending'
                 try {
-                    await this.sender.sendVideo(job.jid, job.path, job.meta)
+                    await this.sender.sendVideo(job.recipient ?? job.jid, job.path, job.meta, job.caption, job.replyTo)
                     await this.finish(job, 'sent')
                     this.log.info({ id: job.id, part: `${job.index}/${job.count}` }, 'clip delivered')
-                    if (job.index === job.count) {
+                    if (!job.recipient && job.index === job.count) {
                         await this.sender.sendText(job.jid,
                             job.count > 1
                                 ? `✅ Your ${job.count} HD clips are ready. Long-press the first one, tap the others in order, then Forward ↪ → My status.`
@@ -71,7 +74,7 @@ export class Queue {
                     }
                 } catch (e) {
                     job.attempts++
-                    this.log.warn({ id: job.id, err: e?.message }, 'send failed')
+                    this.log.warn({ id: job.id }, 'send failed')
                     if (job.attempts >= MAX_ATTEMPTS) {
                         await this.finish(job, 'failed', 'WhatsApp did not accept the video. Try again later.')
                     } else {

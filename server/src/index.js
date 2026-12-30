@@ -22,6 +22,7 @@ import express from 'express'
 import pino from 'pino'
 import { config } from './config.js'
 import { probe, thumbnail } from './media.js'
+import { ClipRequests } from './requests.js'
 import { Queue } from './queue.js'
 import { openStore } from './store.js'
 import { Sender } from './whatsapp.js'
@@ -30,6 +31,8 @@ const log = pino({ level: config.logLevel })
 const store = await openStore()
 const sender = new Sender(store, log)
 const queue = new Queue(sender, log)
+const requests = new ClipRequests(store, queue, log)
+sender.onClipRequest = (id, message) => requests.claim(id, message)
 
 await rm(config.dataDir, { recursive: true, force: true })
 await mkdir(config.dataDir, { recursive: true })
@@ -78,7 +81,7 @@ app.use('/api', (req, res, next) => {
         res.set({
             'Access-Control-Allow-Origin': origin,
             'Access-Control-Allow-Methods': 'GET, POST, DELETE',
-            'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Clip-Index, X-Clip-Count',
+            'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Clip-Index, X-Clip-Count, X-Request-Id, X-Clip-Caption',
             'Access-Control-Max-Age': '86400',
             Vary: 'Origin'
         })
@@ -176,7 +179,11 @@ app.delete('/api/devices/me', device, async (req, res) => {
 const uploading = new Map()
 let uploadsInProgress = 0
 
-app.post('/api/clips', device, async (req, res) => {
+// Keep the old protocol for installed clients. New clients never fall back to auto-send.
+app.post('/api/clips', device, (req, res) => uploadClip(req, res, false))
+app.post('/api/requests', device, (req, res) => uploadClip(req, res, true))
+
+async function uploadClip(req, res, waitForMessage) {
     const d = req.device
     if (!d.jid) throw new HttpError(409, 'Connect WhatsApp first.')
     if (!sender.online) throw new HttpError(503, 'HD+ is resting right now. Use the offline version.')
@@ -185,9 +192,19 @@ app.post('/api/clips', device, async (req, res) => {
     const index = Math.max(1, parseInt(req.get('x-clip-index') || '1', 10) || 1)
     const count = Math.max(index, parseInt(req.get('x-clip-count') || '1', 10) || 1)
 
+    let caption = ''
+    if (waitForMessage) {
+        if (!sender.number || !Number.isSafeInteger(count) || count > config.dailyClipLimit) {
+            throw new HttpError(400, 'Check the sender and the number of clips.')
+        }
+        try { caption = decodeURIComponent(req.get('x-clip-caption') || '').trim() }
+        catch { throw new HttpError(400, 'Invalid caption.') }
+        if (caption.length > 500) throw new HttpError(400, 'Keep the caption under 500 characters.')
+    }
+
     // Check and take both upload slots before the first await, so parallel requests can't
     // all pass the checks. Uploads still in progress count towards the queue limit.
-    if (queue.length + uploadsInProgress >= config.maxQueuedClips) {
+    if (queue.length + requests.size + uploadsInProgress >= config.maxQueuedClips) {
         throw new HttpError(503, 'HD+ is very busy right now. Try again in a few minutes.')
     }
     const busy = uploading.get(d.token_hash) ?? 0
@@ -215,7 +232,15 @@ app.post('/api/clips', device, async (req, res) => {
         }
         if (info.seconds > config.maxClipSeconds) throw new HttpError(413, 'This clip is too long for Status.')
         const meta = { ...info, thumbnail: await thumbnail(path) }
-        const job = queue.add({ id, path, jid: d.jid, meta, index, count })
+        const clip = { id, path, jid: d.jid, meta, index, count }
+        if (waitForMessage) {
+            if (!sender.online || !sender.number) throw new HttpError(503, 'The sender went offline. Please try again.')
+            const pending = requests.hold({ ...clip, owner: d.token_hash, day, caption },
+                req.get('x-request-id'), sender.number)
+            if (!pending) throw new HttpError(409, 'This upload expired or arrived out of order. Try again.')
+            return res.status(202).json(pending)
+        }
+        const job = queue.add(clip)
         res.status(202).json({ id, status: job.status, position: queue.position(job) })
     } catch (e) {
         // Give the clip back even if the file can't be deleted; keep the original error.
@@ -228,7 +253,7 @@ app.post('/api/clips', device, async (req, res) => {
         if (left > 0) uploading.set(d.token_hash, left)
         else uploading.delete(d.token_hash)
     }
-})
+}
 
 app.get('/api/clips/:id', device, (req, res) => {
     const job = queue.get(req.params.id)

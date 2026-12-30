@@ -150,7 +150,7 @@ export class Sender {
             this.retryDelay = 5000
             this.pairingCode = null
             this.number = jidNormalizedUser(sock.user?.id ?? '').split('@')[0]
-            this.log.info(`WhatsApp connected as ${this.number}`)
+            this.log.info('WhatsApp connected')
         }
         if (connection === 'close') {
             // A pairing code belongs to one connection; it stops working once that closes.
@@ -209,7 +209,7 @@ export class Sender {
         }
         this.pairingCode = code
         this.pairingAt = Date.now()
-        this.log.warn(`Pairing code made for ${config.pairPhone}; WhatsApp accepted the request`)
+        this.log.warn('WhatsApp accepted the pairing request')
         return code
     }
 
@@ -225,6 +225,19 @@ export class Sender {
             const content = normalizeMessageContent(m.message)
             const text = content?.conversation || content?.extendedTextMessage?.text || ''
             if (!text) withoutText++
+            const request = /^Get video ([a-f0-9]{20})$/i.exec(text.trim())
+            if (request) {
+                if ((type === 'notify' || type === 'append') && m.key.id &&
+                    (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid'))) {
+                    try {
+                        const accepted = await this.onClipRequest(request[1].toLowerCase(), m)
+                        this.log.info({ accepted }, 'clip request processed')
+                    } catch {
+                        this.log.warn('clip request failed')
+                    }
+                }
+                continue
+            }
             if (!/\bCONNECT\b/i.test(text) && !CODE_RE.test(text.toUpperCase())) continue
             connectCandidates++
 
@@ -287,14 +300,15 @@ export class Sender {
     }
 
     /** Sends one clip. [meta] comes from media.probe() + media.thumbnail(). */
-    async sendVideo(jid, path, meta) {
+    async sendVideo(jid, path, meta, caption, replyTo) {
         return this.sock.sendMessage(jid, {
             video: { url: path },
             mimetype: 'video/mp4',
             jpegThumbnail: meta.thumbnail,
             width: meta.width,
             height: meta.height,
-            seconds: meta.seconds
-        })
+            seconds: meta.seconds,
+            caption: caption || undefined
+        }, replyTo ? { quoted: replyTo } : {})
     }
 }
