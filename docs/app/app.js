@@ -1,7 +1,9 @@
 // StatusClear for iPhone (PWA). Same HD+ flow as the Android app:
-// connect WhatsApp once → pick → make full-HD clips here → upload → the bot sends them to
+// connect WhatsApp once → pick → make full-HD clips here → upload → request the clips from
 // the person's chat → they forward them to My status.
-import { CancelledError, inspect, makeClips, needsFraming, partStarts, unsupportedReason } from './encoder.js'
+import { CancelledError, inspect, makeClips, partStarts, unsupportedReason } from './encoder.js'
+
+import { renderEditor, pausePreview } from './editor.js'
 
 const SERVER = 'https://statusclear-hd-46vd.onrender.com'
 const $ = (id) => document.getElementById(id)
@@ -41,21 +43,37 @@ async function api(method, path, { auth = true } = {}) {
     return json
 }
 
-function rememberBot(waLink) {
-    const m = /wa\.me\/(\d+)/.exec(waLink || '')
-    if (m) store.set('bot', m[1])
+function chatButtons(prefix, link) {
+    const url = new URL(link)
+    const number = url.pathname.slice(1)
+    const text = url.searchParams.get('text')
+    if (url.origin !== 'https://wa.me' || !/^\d+$/.test(number) || !text) throw new HdError('The chat link is unavailable.')
+    const query = 'send?phone=' + number + '&text=' + encodeURIComponent(text)
+    $(prefix).href = 'whatsapp://' + query
+    $(prefix + 'Business').href = 'whatsapp-smb://' + query
+    $(prefix + 'Fallback').href = link
+    const copy = $(prefix + 'Copy')
+    copy.textContent = 'Copy message for manual sending'
+    copy.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(text)
+            copy.textContent = 'Copied. Paste into your linked StatusClear chat.'
+        } catch {
+            prompt('Copy this into your linked StatusClear chat', text)
+        }
+    }
 }
-const chatLink = () => store.get('bot') ? `https://wa.me/${store.get('bot')}` : 'https://wa.me/'
 
-/** Uploads one clip with progress (fetch can't report upload progress). Returns the clip id. */
-function upload(blob, index, count, onProgress, isCancelled) {
+function upload(blob, index, count, requestId, caption, onProgress, isCancelled) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest()
-        xhr.open('POST', SERVER + '/api/clips')
+        xhr.open('POST', SERVER + '/api/requests')
         xhr.setRequestHeader('Authorization', 'Bearer ' + store.get('token'))
         xhr.setRequestHeader('Content-Type', 'video/mp4')
         xhr.setRequestHeader('X-Clip-Index', String(index))
         xhr.setRequestHeader('X-Clip-Count', String(count))
+        if (requestId) xhr.setRequestHeader('X-Request-Id', requestId)
+        if (index === 1 && caption.trim()) xhr.setRequestHeader('X-Clip-Caption', encodeURIComponent(caption.trim()))
         xhr.timeout = 180_000
         const tick = setInterval(() => { if (isCancelled()) xhr.abort() }, 300)
         xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
@@ -63,7 +81,7 @@ function upload(blob, index, count, onProgress, isCancelled) {
             clearInterval(tick)
             let j = {}
             try { j = JSON.parse(xhr.responseText || '{}') } catch { /* not json */ }
-            if (xhr.status >= 200 && xhr.status < 300 && j.id) resolve(j.id)
+            if (xhr.status >= 200 && xhr.status < 300 && j.requestId) resolve(j)
             else reject(new HdError(j.error || `HD+ is unavailable right now (error ${xhr.status}).`, xhr.status))
         }
         xhr.onerror = xhr.ontimeout = () => { clearInterval(tick); reject(new HdError('The upload stopped. Check your internet connection and try again.')) }
@@ -72,7 +90,7 @@ function upload(blob, index, count, onProgress, isCancelled) {
     })
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
 
 // ---------------------------------------------------------------- state
 
@@ -89,6 +107,8 @@ const state = {
 function show(name) {
     for (const s of screens) $(s).hidden = s !== name
     $('settingsBtn').hidden = name !== 'home'
+    document.body.classList.toggle('editing', name === 'preview')
+    if (name !== 'preview') pausePreview()
     window.scrollTo(0, 0)
 }
 
@@ -107,7 +127,7 @@ function renderHd(me) {
         : waiting ? 'Waiting for your message…' : 'Full-HD Status, delivered to your WhatsApp'
     for (const t of ['videoTile', 'photoTile']) $(t).classList.toggle('off', !state.linked)
     $('disconnectBtn').hidden = !store.get('token')
-    $('videoHint').textContent = `Long videos are split into ${partSeconds()}-second clips`
+    $('videoHint').textContent = 'Trim, add music and text'
 }
 
 async function refreshMe() {
@@ -146,11 +166,10 @@ $('consentOk').onclick = async () => {
             j = await api('POST', '/api/devices', { auth: false })
             store.set('token', j.token)
         }
-        rememberBot(j.waLink)
         state.code = j.code
         $('codeText').textContent = j.code
         // A real link the person taps: iOS only opens WhatsApp from a tap, not from code after a wait.
-        $('openWa').href = j.waLink || chatLink()
+        chatButtons('openWa', j.waLink)
         renderHd()
     } catch (e) {
         setHdError(e.message)
@@ -205,6 +224,10 @@ async function picked(input) {
     } catch (e) {
         return fail(e.message || 'This file can\'t be opened. Try another one.', false)
     }
+    state.edits = { start: 0, end: state.info.seconds, text: '', placement: 1, music: null }
+    for (const id of ['music', 'caption', 'titleText']) $(id).value = ''
+    $('removeMusic').hidden = true
+    for (const id of ['trimStart', 'trimEnd']) $(id).max = state.info.seconds
     renderPreview()
     show('preview')
 }
@@ -219,31 +242,9 @@ for (const id of ['pickVideo', 'pickPhoto']) {
     }
 }
 
-let previewUrl = null
 function renderPreview() {
-    const { file, info } = state
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
-    previewUrl = URL.createObjectURL(file)
-    const box = $('previewBox')
-    box.innerHTML = ''
-    const el = document.createElement(info.kind === 'photo' ? 'img' : 'video')
-    el.src = previewUrl
-    if (info.kind === 'video') Object.assign(el, { muted: true, playsInline: true, loop: true, autoplay: true, controls: false })
-    box.appendChild(el)
-    box.classList.toggle('fill', state.fill)
-
-    const parts = info.kind === 'video' ? partStarts(info.seconds, partSeconds()).length : 1
-    state.clips = parts
-    $('pvTitle').textContent = info.kind === 'photo' ? 'Photo → 5-second HD Status' : (parts > 1 ? `${parts} clips` : '1 clip')
-    $('pvSub').textContent = info.kind === 'photo'
-        ? '1080×1920 · full HD'
-        : `${Math.round(info.seconds)} s · 1080×1920 · full HD` + (parts > 1 ? ` · ${partSeconds()} s each` : '')
-    $('framing').hidden = !needsFraming(info.width, info.height)
-    $('fitBtn').setAttribute('aria-pressed', String(!state.fill))
-    $('fillBtn').setAttribute('aria-pressed', String(state.fill))
+    renderEditor(state, seconds => partStarts(seconds, partSeconds()).length)
 }
-$('fitBtn').onclick = () => { state.fill = false; renderPreview() }
-$('fillBtn').onclick = () => { state.fill = true; renderPreview() }
 $('backBtn').onclick = () => show('home')
 
 // ---------------------------------------------------------------- make + send
@@ -266,43 +267,30 @@ function progress(p, title, sub = '') {
 }
 
 async function run() {
+    $('review').close()
     state.cancelled = false
     const isCancelled = () => state.cancelled
     show('working')
     progress(0, 'Making it full HD…')
     keepAwake(true)
     try {
-        // 0–60 %: encode here. 60–95 %: upload. 95–100 %: the bot sends it.
         const clips = await makeClips(state.file, {
-            fill: state.fill,
+            fill: state.fill, edits: state.edits,
             partSeconds: partSeconds(),
             isCancelled,
             onProgress: (p, i, n) => progress(p * 0.6, n > 1 ? `Making clip ${i} of ${n} full HD…` : 'Making it full HD…')
         })
-        const ids = []
+        let request
         for (let i = 0; i < clips.length; i++) {
-            const id = await upload(clips[i].blob, i + 1, clips.length, (p) => {
-                progress(0.6 + 0.35 * (i + p) / clips.length,
-                    clips.length > 1 ? `Sending clip ${i + 1} of ${clips.length} to WhatsApp` : 'Sending to WhatsApp',
-                    `${(clips[i].blob.size / 1048576).toFixed(1)} MB`)
-            }, isCancelled)
-            ids.push(id)
-        }
-        const deadline = Date.now() + 15 * 60_000
-        for (;;) {
             if (isCancelled()) throw new CancelledError()
-            const states = await Promise.all(ids.map((id) => api('GET', '/api/clips/' + id)))
-            const bad = states.find((s) => s.status === 'failed')
-            if (bad) throw new HdError(bad.error || 'WhatsApp didn\'t accept the video. Try again.')
-            const sent = states.filter((s) => s.status === 'sent').length
-            if (sent === ids.length) break
-            const ahead = states.find((s) => s.status === 'queued')?.position || 0
-            progress(0.95 + 0.05 * sent / ids.length, ahead > 1 ? `In line… (${ahead} ahead)` : 'Delivering to your WhatsApp…')
-            if (Date.now() > deadline) throw new HdError('WhatsApp is taking too long. Check the StatusClear chat in a few minutes.')
-            await sleep(2000)
+            request = await upload(clips[i].blob, i + 1, clips.length, request?.requestId, $('caption').value, (p) => {
+                progress(0.6 + 0.4 * (i + p) / clips.length,
+                    'Uploading clip ' + (i + 1) + ' of ' + clips.length,
+                    (clips[i].blob.size / 1048576).toFixed(1) + ' MB')
+            }, isCancelled)
         }
-        progress(1, 'Delivered')
-        showDone(ids.length)
+        chatButtons('openChat', request.waLink)
+        showDone(clips.length)
     } catch (e) {
         if (e instanceof CancelledError) { show('preview'); return }
         console.error(e)
@@ -328,6 +316,11 @@ $('cancelWork').onclick = () => { state.cancelled = true; $('workTitle').textCon
 // ---------------------------------------------------------------- donate
 // The donate link lives in the website's version.json ("donateUrl"), the same file the
 // Android app reads. While it's empty, nothing about donating is shown.
+//
+// Placement is deliberate, and quiet: a slim strip on Home under the pick tiles (seen on
+// every visit, never competing), and the real ask on the Done screen right after a clip is
+// ready — the moment the value was just felt. From the 3rd Status, at most once every two
+// weeks if waved away, and quiet for three months once the donate page has been opened.
 
 let donateUrl = null
 async function loadDonate() {
@@ -337,26 +330,34 @@ async function loadDonate() {
     } catch { donateUrl = null }
     for (const a of document.querySelectorAll('.donate-link')) {
         a.href = donateUrl || '#'
-        a.onclick = () => store.set('nudged', '1')
+        a.onclick = () => {
+            store.set('donateOpenedAt', String(Date.now()))
+            $('nudge').hidden = true
+        }
     }
-    $('supportCard').hidden = !donateUrl
-    $('settingsDonate').hidden = !donateUrl
+    $('supportStrip').style.display = donateUrl ? 'flex' : 'none'
+    if (!$('done').hidden) $('nudge').hidden = !shouldNudge()
 }
-const shouldNudge = () => !!donateUrl && Number(store.get('made') || 0) >= 5 && store.get('nudged') !== '1'
-$('nudgeNo').onclick = () => { store.set('nudged', '1'); $('nudge').hidden = true }
+const DAY = 24 * 60 * 60 * 1000
+function shouldNudge() {
+    if (!donateUrl || Number(store.get('made') || 0) < 3) return false
+    const now = Date.now()
+    // People who waved away the old once-only note: count that as a recent dismissal.
+    if (store.get('nudged') === '1' && !store.get('donateDismissedAt')) {
+        store.set('donateDismissedAt', String(now))
+        return false
+    }
+    return now - Number(store.get('donateDismissedAt') || 0) >= 14 * DAY &&
+        now - Number(store.get('donateOpenedAt') || 0) >= 90 * DAY
+}
+$('nudgeNo').onclick = () => { store.set('donateDismissedAt', String(Date.now())); $('nudge').hidden = true }
 
 function showDone(n) {
     store.set('made', String(Number(store.get('made') || 0) + 1))
+    $('nudgeCount').textContent = store.get('made')
     $('nudge').hidden = !shouldNudge()
-    $('doneSub').textContent = n > 1 ? `${n} HD+ clips in the StatusClear chat` : 'In the StatusClear chat, in full HD'
-    const steps = [
-        ['Open the StatusClear chat', 'Tap "Open chat" below.'],
-        n > 1 ? ['Long-press the first clip', 'Then tap the others, in order.'] : ['Long-press the video', 'Wait for it to finish downloading first.'],
-        ['Tap Forward ↪, choose My status', 'Then tap Send.']
-    ]
-    $('forwardSteps').innerHTML = steps.map(([b, s], i) =>
-        `<li><span class="n">${i + 1}</span><b>${b}</b><span>${s}</span></li>`).join('')
-    $('openChat').href = chatLink()
+    $('doneSub').textContent = 'One request for ' + n + (n === 1 ? ' clip' : ' clips') + ' · expires in 15 minutes'
+    $('requestCover').getContext('2d').drawImage($('cover'), 0, 0)
     show('done')
 }
 $('anotherBtn').onclick = () => { show('home'); refreshMe() }

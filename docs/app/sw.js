@@ -1,9 +1,9 @@
 // Keeps the app's own files on the phone so it opens fast, even on a weak connection.
 // Pages are fetched fresh when online (so updates arrive), the cache is the fallback.
 // Bump VERSION whenever the vendored libraries change.
-const VERSION = 'sc-app-2'
+const VERSION = 'sc-app-5'
 const SHELL = [
-    './', 'index.html', 'app.js', 'encoder.js', 'manifest.json',
+    './', 'index.html', 'app.js', 'encoder.js', 'editor.css', 'editor.js', 'manifest.json',
     'vendor/mediabunny.min.mjs', 'icons/icon-192.png', 'icons/apple-touch-icon.png'
 ]
 

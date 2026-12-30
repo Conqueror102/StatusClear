@@ -20,7 +20,7 @@
 <style>
   :root {
     --bg: #0e1116; --card: #171c23; --card-hi: #1f262f; --line: #2a323c;
-    --green: #25d366; --green-dim: #123322; --on-green: #04210f;
+    --green: #54edab; --green-dim: #16382f; --on-green: #04210f;
     --text: #f1f4f7; --muted: #8b95a1; --danger: #ff6b6b;
     color-scheme: dark;
   }
@@ -79,10 +79,6 @@
   .seg button { flex: 1; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 600; }
   .seg button[aria-pressed="true"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 
-  .preview { width: 100%; aspect-ratio: 9 / 16; max-height: 52dvh; border-radius: 18px; overflow: hidden; background: #000; display: grid; place-items: center; margin: 0 auto; }
-  .preview img, .preview video { width: 100%; height: 100%; object-fit: contain; }
-  .preview.fill img, .preview.fill video { object-fit: cover; }
-
   .bar { height: 8px; border-radius: 4px; background: var(--card-hi); overflow: hidden; }
   .bar i { display: block; height: 100%; width: 0; background: var(--green); border-radius: 4px; transition: width .3s ease; }
   .big { font-size: 44px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -103,6 +99,7 @@
   @keyframes bob { 50% { transform: translate(-50%, 6px); } }
   @media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
 </style>
+<link rel="stylesheet" href="editor.css">
 </head>
 <body>
 <div class="app">
@@ -140,22 +137,29 @@
   <!-- HOME -->
   <section id="home" class="stack" hidden>
     <div>
-      <h1>Post a sharp Status,<br>not a blurry one.</h1>
-      <p class="muted" style="margin:0">WhatsApp squeezes videos you upload from your phone. StatusClear makes yours full HD and sends it to your WhatsApp, so it posts exactly as it is.</p>
+      <h1>Create a status</h1>
+      <p class="muted" style="margin:0">Pick a video or photo to start editing.</p>
     </div>
 
     <div class="tiles">
       <label class="tile" id="videoTile">
         <span class="chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg></span>
-        <b>Video</b><span id="videoHint">Long videos are split into 90-second clips</span>
+        <b>Video</b><span id="videoHint">Trim, add music and text</span>
         <input type="file" accept="video/*" id="pickVideo">
       </label>
       <label class="tile" id="photoTile">
         <span class="chip"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg></span>
-        <b>Photo</b><span>Pictures and screenshots</span>
+        <b>Photo</b><span>Make a 5-second clip</span>
         <input type="file" accept="image/*" id="pickPhoto">
       </label>
     </div>
+
+    <a id="supportStrip" class="donate-link" href="#" target="_blank" rel="noopener"
+       style="display:none;align-items:center;gap:8px;padding:8px 6px;color:var(--muted);font-size:13px;text-decoration:none">
+      <span style="color:var(--green);display:flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.4 1.2 5.4 3.3 2-2.1 3.3-3.3 5.4-3.3 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></span>
+      <span style="flex:1">Free forever, no ads — kept alive by people who chip in</span>
+      <b style="color:var(--green)">Chip in ›</b>
+    </a>
 
     <!-- HD+ connection -->
     <div class="card" id="hdCard">
@@ -164,7 +168,7 @@
         <div class="grow"><b style="font-size:17px">HD+</b><span class="beta">BETA</span><div class="muted small" id="hdSub">Full-HD Status, delivered to your WhatsApp</div></div>
       </div>
       <div id="hdNew" style="margin-top:12px">
-        <p class="muted small" style="margin:0 0 12px">Connect your WhatsApp once. StatusClear's WhatsApp number then sends each video to you in full HD, and you forward it to My status. Forwarding keeps every pixel.</p>
+        <p class="muted small" style="margin:0 0 12px">Connect your WhatsApp once. Send the video ID from your linked account for each upload. Forward the reply to My status.</p>
         <button class="btn btn-green" id="connectBtn">Connect WhatsApp</button>
       </div>
       <div id="hdWaiting" style="margin-top:12px" hidden>
@@ -172,47 +176,100 @@
           <li><span class="n">1</span><b>Tap Send in WhatsApp</b><span>The message "Connect <span id="codeText"></span>" is already typed for you.</span></li>
           <li><span class="n">2</span><b>Come back here</b><span>We'll see your message and turn HD+ on.</span></li>
         </ol>
-        <div class="row" style="margin-top:14px">
-          <a class="btn btn-green" id="openWa" href="#">Open WhatsApp</a>
+        <div class="stack" style="margin-top:14px">
+          <div class="stack" style="gap:8px">
+          <a class="btn btn-green btn-block" id="openWa" href="#">WhatsApp</a>
+          <a class="btn btn-outline btn-block" id="openWaBusiness" href="#">WhatsApp Business</a>
+          <a class="link" id="openWaFallback" href="#">Use the standard WhatsApp link</a>
+          <button class="link" id="openWaCopy">Copy message for manual sending</button>
+        </div>
           <button class="btn btn-ghost" id="cancelConnect">Cancel</button>
         </div>
       </div>
       <div id="hdOn" style="margin-top:10px" hidden>
-        <p class="muted small" style="margin:0">Your videos are sent to the StatusClear chat in WhatsApp at about 3× the usual quality. Forward them from there to My status.</p>
+        <p class="muted small" style="margin:0">Send each video ID in your linked chat to receive the finished clip.</p>
       </div>
       <div class="err" id="hdErr" style="margin-top:10px" hidden></div>
     </div>
 
     <div class="card">
-      <h2 style="font-size:16px;margin-bottom:12px">How it works</h2>
-      <ol class="steps">
-        <li><span class="n">1</span><b>Pick a video or photo</b><span>Keep StatusClear open while it works.</span></li>
-        <li><span class="n">2</span><b>We make it full HD</b><span>On your iPhone, then HD+ sends it to your WhatsApp.</span></li>
-        <li><span class="n">3</span><b>Forward it to My status</b><span>Long-press it in the chat → Forward → My status. It stays sharp.</span></li>
-      </ol>
+      <div class="row">
+        <span class="chip"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3.5 3.5 0 0 1 0 7M18 14q4 1 4 6"/></svg></span>
+        <h2>StatusClear community</h2>
+      </div>
+      <p class="muted">Get release updates, report issues and suggest what we should build next.</p>
+      <a class="btn btn-outline btn-block" style="color:var(--green)" href="https://chat.whatsapp.com/IYx36tYACw2JL1idnSXDvp?s=cl&amp;p=a&amp;iam=2" target="_blank" rel="noopener noreferrer">Join the WhatsApp group</a>
     </div>
 
-    <div class="card" id="supportCard" hidden>
-      <div class="row"><span class="chip"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.4 1.2 5.4 3.3 2-2.1 3.3-3.3 5.4-3.3 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></span><b style="font-size:17px">Keep StatusClear free</b></div>
-      <p class="muted small" style="margin:10px 0 12px">StatusClear is free, with no ads and no payment wall, and it stays that way. Donations keep HD+ running: the server and the WhatsApp number that sends your videos. Every gift, big or small, helps keep it working for everyone.</p>
-      <a class="btn btn-green donate-link" href="#" target="_blank" rel="noopener">Support StatusClear</a>
-    </div>
 
     <div class="note"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17 9V7a5 5 0 0 0-10 0v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-8-2a3 3 0 0 1 6 0v2H9z"/></svg>Your original never leaves your iPhone. Only the finished clip is sent, then deleted.</div>
   </section>
 
   <!-- PREVIEW -->
-  <section id="preview" class="stack" hidden>
-    <div class="preview" id="previewBox"></div>
-    <div class="card stack" style="gap:12px">
-      <div class="row"><div class="grow"><b id="pvTitle"></b><div class="muted small" id="pvSub"></div></div></div>
-      <div id="framing" hidden>
-        <div class="muted small" style="margin-bottom:8px">Fit to Status screen</div>
-        <div class="seg"><button id="fitBtn" aria-pressed="true">Whole picture</button><button id="fillBtn" aria-pressed="false">Fill screen</button></div>
+  <section id="preview" hidden>
+    <div class="edit-head">
+      <button class="round" id="backBtn" aria-label="Close editor" data-icon="close"></button>
+      <h2 id="editTitle">Edit video</h2>
+      <button class="next" id="reviewBtn" data-icon="next">Next</button>
+    </div>
+    <div class="stage">
+      <div class="preview" id="previewBox"></div>
+    </div>
+    <div class="transport">
+      <span><b id="currentTime">0:00</b> <span aria-hidden="true">/</span> <span id="totalTime"></span></span>
+      <button class="round" id="playBtn" aria-label="Play selection" data-icon="play"></button>
+      <button id="resetEdit" data-icon="reset">Reset</button>
+    </div>
+    <div class="inspector">
+      <div id="trimBox" data-panel="trim">
+        <div class="range-label"><output id="startTime"></output><span id="length"></span><output id="endTime"></output></div>
+        <div id="strip">
+          <canvas id="frames" width="880" height="136"></canvas>
+          <div id="selection"></div>
+          <input aria-label="Trim start" type="range" id="trimStart" min="0" step="0.01">
+          <input aria-label="Trim end" type="range" id="trimEnd" min="0" step="0.01">
+          <i id="playhead"></i>
+        </div>
+      </div>
+      <div data-panel="music" hidden>
+        <div class="row">
+          <label class="track" data-icon="music"><span id="songName">Choose music from device</span>
+            <input id="music" type="file" accept="audio/*">
+          </label>
+          <button id="removeMusic" aria-label="Remove music" class="round" data-icon="close" hidden></button>
+        </div>
+        <p class="small muted">Replaces the original sound. Short tracks end in silence.</p>
+      </div>
+      <div data-panel="text" hidden>
+        <input type="text" id="titleText" maxlength="48" placeholder="Write on your clip" aria-label="On-screen text">
+        <div class="seg" id="placement">
+          <button aria-pressed="false">Top</button><button aria-pressed="true">Center</button><button aria-pressed="false">Bottom</button>
+        </div>
+      </div>
+      <div data-panel="frame" id="framing" hidden>
+        <div class="seg"><button id="fitBtn" aria-pressed="true">Fit original</button><button id="fillBtn" aria-pressed="false">Fill screen</button></div>
+        <p class="muted small" id="frameHint"></p>
+      </div>
+      <div data-panel="caption" hidden>
+        <textarea id="caption" rows="2" maxlength="500" placeholder="Write a WhatsApp caption…" aria-label="WhatsApp caption"></textarea>
+        <div class="range-label">Attached to the first clip<span id="captionCount">0 / 500</span></div>
       </div>
     </div>
-    <button class="btn btn-green btn-block" id="sendBtn">Send with HD+</button>
-    <button class="btn btn-ghost btn-block" id="backBtn">Choose a different one</button>
+    <nav id="tools" aria-label="Editing tools">
+      <button data-icon="trim">Trim</button>
+      <button data-icon="music">Music</button>
+      <button data-icon="text">Text</button>
+      <button data-icon="frame">Frame</button>
+      <button data-icon="caption">Caption</button>
+    </nav>
+    <dialog id="review">
+      <div class="row"><h2 class="grow">Ready to share?</h2><button class="round" id="closeReview" aria-label="Back to editing" data-icon="close"></button></div>
+      <div class="row"><canvas id="cover" width="144" height="256"></canvas><div class="grow">
+        <b id="pvTitle"></b><div id="pvSub" class="muted small"></div><p id="captionPreview" dir="auto"></p>
+      </div></div>
+      <p class="muted">Only the finished clips and caption are uploaded. Send the video ID from your linked WhatsApp within 15 minutes to get the reply.</p>
+      <button class="btn btn-green btn-block" id="sendBtn">Prepare HD+ request</button>
+    </dialog>
   </section>
 
   <!-- WORKING -->
@@ -220,7 +277,7 @@
     <div class="big" id="pct">0%</div>
     <div class="bar"><i id="barFill"></i></div>
     <div><b id="workTitle">Making it full HD…</b><div class="muted small" id="workSub"></div></div>
-    <div class="card small muted">Keep StatusClear open until it's sent. If you switch apps, iPhone pauses it.</div>
+    <div class="card small muted">Keep StatusClear open until the upload finishes. If you switch apps, iPhone pauses it.</div>
     <button class="btn btn-ghost" id="cancelWork">Cancel</button>
   </section>
 
@@ -228,17 +285,28 @@
   <section id="done" class="stack" hidden style="padding-top:12px">
     <div class="row">
       <span class="chip" style="background:var(--green);color:var(--on-green)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>
-      <div class="grow"><h2>Sent to your WhatsApp</h2><div class="muted small" id="doneSub">In the StatusClear chat, in full HD</div></div>
+      <div class="grow"><h2>Request your video</h2><div class="muted small" id="doneSub">Use your linked account</div></div>
     </div>
-    <div class="card">
-      <ol class="steps" id="forwardSteps"></ol>
-      <p class="muted small" style="margin:14px 0 0">Forward it, don't save and re-share: forwarding keeps the full HD quality.</p>
+    <div class="card stack">
+      <div class="row">
+        <canvas id="requestCover" width="144" height="256"></canvas>
+        <div class="grow"><b>Choose your linked account</b><p class="muted small">Tap Send on the prefilled video ID. StatusClear will reply in that chat.</p></div>
+      </div>
+      <a class="btn btn-green btn-block" id="openChat" href="#">WhatsApp</a>
+      <a class="btn btn-outline btn-block" id="openChatBusiness" href="#">WhatsApp Business</a>
+      <details>
+        <summary>Chat didn’t open?</summary>
+        <div class="stack">
+          <a class="link" id="openChatFallback" href="#">Use the standard WhatsApp link</a>
+          <button class="link" id="openChatCopy">Copy message for manual sending</button>
+        </div>
+      </details>
     </div>
-    <a class="btn btn-green btn-block" id="openChat" href="#">Open chat</a>
+    <p class="muted small">Long-press the reply, then tap Forward and choose My status or a chat.</p>
     <div class="card" id="nudge" hidden>
-      <div class="row" style="gap:8px;color:var(--green)"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.4 1.2 5.4 3.3 2-2.1 3.3-3.3 5.4-3.3 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg><b style="color:var(--text)">Enjoying StatusClear?</b></div>
-      <p class="muted small" style="margin:6px 0 10px">It's free and has no ads because people chip in. If it helped you, a small donation keeps it going.</p>
-      <div class="row"><a class="btn btn-green donate-link" href="#" target="_blank" rel="noopener">Donate</a><button class="btn btn-ghost" id="nudgeNo">Not now</button></div>
+      <div class="row" style="gap:8px;color:var(--green)"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.1 0 3.4 1.2 5.4 3.3 2-2.1 3.3-3.3 5.4-3.3 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg><b style="color:var(--text)">That sharp Status costs a little to keep free</b></div>
+      <p class="muted small" style="margin:6px 0 10px">You've made <span id="nudgeCount"></span> Statuses with StatusClear. I'm Victor — I built it alone in Lagos so nobody has to pay, or watch ads, just to post in HD. Keeping HD+ alive costs real money every month — hosting for the server, plus the WhatsApp number it sends from. Gifts from people like you are what cover it. If StatusClear has helped you, a small gift — whatever you can — keeps it free for you, and for the next person too.<br><br>No pressure at all: it stays free either way.</p>
+      <div class="row"><a class="btn btn-green donate-link" href="#" target="_blank" rel="noopener">Chip in</a><button class="btn btn-ghost" id="nudgeNo">Maybe later</button></div>
     </div>
     <button class="btn btn-ghost btn-block" id="anotherBtn">Make another</button>
   </section>
@@ -258,7 +326,7 @@
     <h2>How HD+ works</h2>
     <ul class="small">
       <li>Your video is prepared on this iPhone. Only the finished clip is uploaded.</li>
-      <li>Our server sends it to your WhatsApp from the StatusClear number, then deletes it.</li>
+      <li>Request it in your linked chat within 15 minutes. Unclaimed uploads expire.</li>
       <li>We keep only a random ID for this phone and the chat it's connected to.</li>
     </ul>
     <button class="btn btn-green btn-block" id="consentOk">Connect</button>
@@ -274,10 +342,6 @@
       <div style="font-weight:600">Status clip length</div>
       <div class="muted small" style="margin-bottom:10px">Long videos are split into clips of this length.</div>
       <div class="seg" id="partSeg"><button data-s="90">90 s</button><button data-s="60">60 s</button><button data-s="30">30 s</button></div>
-    </div>
-    <div class="row" id="settingsDonate" hidden>
-      <div class="grow"><div style="font-weight:600">Support StatusClear</div><div class="muted small">Free, no ads. Donations keep it running.</div></div>
-      <a class="btn btn-ghost donate-link" href="#" target="_blank" rel="noopener" style="color:var(--green)">Donate</a>
     </div>
     <button class="btn btn-outline btn-block" id="disconnectBtn">Disconnect WhatsApp</button>
     <p class="muted small" style="margin:0;text-align:center">Free and open source · <a href="https://github.com/Conqueror102/StatusClear" style="color:var(--muted)">GitHub</a></p>
