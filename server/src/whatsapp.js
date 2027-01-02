@@ -6,6 +6,7 @@ import makeWASocket, {
     fetchLatestWaWebVersion, initAuthCreds,
     jidNormalizedUser, makeCacheableSignalKeyStore, normalizeMessageContent, proto
 } from 'baileys'
+import { handleRequest } from './request-replies.js'
 import { config } from './config.js'
 
 const CODE_RE = /SC-[A-Z0-9]{6}/
@@ -225,19 +226,7 @@ export class Sender {
             const content = normalizeMessageContent(m.message)
             const text = content?.conversation || content?.extendedTextMessage?.text || ''
             if (!text) withoutText++
-            const request = /^Get video ([a-f0-9]{20})$/i.exec(text.trim())
-            if (request) {
-                if ((type === 'notify' || type === 'append') && m.key.id &&
-                    (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid'))) {
-                    try {
-                        const accepted = await this.onClipRequest(request[1].toLowerCase(), m)
-                        this.log.info({ accepted }, 'clip request processed')
-                    } catch {
-                        this.log.warn('clip request failed')
-                    }
-                }
-                continue
-            }
+            if (await handleRequest(this, m, text, type)) continue
             if (!/\bCONNECT\b/i.test(text) && !CODE_RE.test(text.toUpperCase())) continue
             connectCandidates++
 
@@ -300,7 +289,7 @@ export class Sender {
     }
 
     /** Sends one clip. [meta] comes from media.probe() + media.thumbnail(). */
-    async sendVideo(jid, path, meta, caption, replyTo) {
+    async sendVideo(jid, path, meta, caption, replyTo, messageId) {
         return this.sock.sendMessage(jid, {
             video: { url: path },
             mimetype: 'video/mp4',
@@ -309,6 +298,6 @@ export class Sender {
             height: meta.height,
             seconds: meta.seconds,
             caption: caption || undefined
-        }, replyTo ? { quoted: replyTo } : {})
+        }, { ...(replyTo ? { quoted: replyTo } : {}), ...(messageId ? { messageId } : {}) })
     }
 }

@@ -12,7 +12,7 @@
 //
 // Privacy: originals never reach us — only finished clips, which are deleted as soon as
 // they are delivered (or fail). We store a hash of each device token, the WhatsApp chat
-// id it is linked to, and a daily clip count. Nothing else.
+// id it is linked to, daily usage and temporary encrypted HD+ requests.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, rm, stat } from 'node:fs/promises'
@@ -22,6 +22,7 @@ import express from 'express'
 import pino from 'pino'
 import { config } from './config.js'
 import { probe, thumbnail } from './media.js'
+import { PgClipRequests } from './pg-requests.js'
 import { ClipRequests } from './requests.js'
 import { Queue } from './queue.js'
 import { openStore } from './store.js'
@@ -31,7 +32,9 @@ const log = pino({ level: config.logLevel })
 const store = await openStore()
 const sender = new Sender(store, log)
 const queue = new Queue(sender, log)
-const requests = new ClipRequests(store, queue, log)
+const requests = store.pool ? new PgClipRequests(store.pool, queue, log, config) : new ClipRequests(store, queue, log)
+await requests.init?.()
+if (requests.tick) log.info('persistent clip requests enabled')
 sender.onClipRequest = (id, message) => requests.claim(id, message)
 
 await rm(config.dataDir, { recursive: true, force: true })
@@ -39,7 +42,21 @@ await mkdir(config.dataDir, { recursive: true })
 // Start WhatsApp in the background: the web server must answer health checks meanwhile,
 // or Render never switches over and the old server never stops.
 store.lockSender(log)
-    .then(() => sender.scheduleStart())
+    .then(() => {
+        sender.scheduleStart()
+        if (requests.sweep) {
+            let running = false
+            const recover = async () => {
+                if (running || sender.stopping) return
+                running = true
+                try { await requests.tick() }
+                catch { log.warn('clip recovery deferred') }
+                finally { running = false }
+            }
+            void recover()
+            setInterval(recover, 60_000).unref()
+        }
+    })
     .catch((e) => { log.error(e, 'could not start WhatsApp'); process.exit(1) })
 
 // Forget devices that never got linked and old daily counts, so the database doesn't
@@ -131,7 +148,7 @@ function admin(req, _res, next) {
 // ---------------------------------------------------------------- routes
 
 app.get('/health', (_req, res) => {
-    res.json({ ok: true, whatsapp: sender.status, queued: queue.length })
+    res.json({ ok: true, whatsapp: sender.status, queued: queue.length, clipRequests: requests.tick ? 'persistent' : 'local' })
 })
 
 app.get('/api/info', (_req, res) => {
@@ -235,8 +252,9 @@ async function uploadClip(req, res, waitForMessage) {
         const clip = { id, path, jid: d.jid, meta, index, count }
         if (waitForMessage) {
             if (!sender.online || !sender.number) throw new HttpError(503, 'The sender went offline. Please try again.')
-            const pending = requests.hold({ ...clip, owner: d.token_hash, day, caption },
+            const pending = await requests.hold({ ...clip, owner: d.token_hash, day, caption },
                 req.get('x-request-id'), sender.number)
+            if (pending?.full) throw new HttpError(503, 'Temporary video storage is full. Please retry in a few minutes.')
             if (!pending) throw new HttpError(409, 'This upload expired or arrived out of order. Try again.')
             return res.status(202).json(pending)
         }
@@ -292,7 +310,7 @@ app.use((_req, _res, next) => next(new HttpError(404, 'Not found')))
 app.use((err, req, res, _next) => {
     const known = err instanceof HttpError
     const status = known ? err.status : 500
-    if (!known) log.error({ err, path: req.path }, 'request failed')
+    if (!known) log.error({ route: req.route?.path, code: /^[A-Z0-9]{5}$/.test(err.code) ? err.code : 'internal' }, 'request failed')
     if (!res.headersSent) res.status(status).json({ error: known ? err.message : 'Server error. Try again.' })
 })
 

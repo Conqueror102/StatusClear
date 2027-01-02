@@ -10,6 +10,7 @@ export class ClipRequests {
         this.queue = queue
         this.log = log
         this.pending = new Map()
+        this.receipts = new Map()
         this.size = 0
     }
 
@@ -37,7 +38,9 @@ export class ClipRequests {
         }
     }
 
-    remove(id, batch) {
+    remove(id, batch, reason) {
+        this.receipts.set(id, reason)
+        setTimeout(() => this.receipts.delete(id), 86400000).unref()
         clearTimeout(batch.timer)
         this.pending.delete(id)
         this.size -= batch.parts.length
@@ -46,7 +49,7 @@ export class ClipRequests {
     async expire(id) {
         const batch = this.pending.get(id)
         if (!batch) return
-        this.remove(id, batch)
+        this.remove(id, batch, "expired")
         for (const job of batch.parts) {
             await rm(job.path, { force: true }).catch(() => this.log.warn('pending clip cleanup failed'))
             await this.store.releaseClip(job.owner, job.day).catch(() => this.log.warn('pending clip refund failed'))
@@ -56,15 +59,17 @@ export class ClipRequests {
     async claim(id, message) {
         const batch = this.pending.get(id)
         const { remoteJid, remoteJidAlt } = message.key
-        if (!batch || batch.parts.length !== batch.count ||
-            (batch.jid !== remoteJid && batch.jid !== remoteJidAlt)) return false
+        if (!batch) return this.receipts.get(id) ?? 'unknown'
+        if (batch.jid !== remoteJid && batch.jid !== remoteJidAlt) return 'wrong_account'
+        if (batch.parts.length !== batch.count) return 'incomplete'
         const device = await this.store.getDevice(batch.owner)
-        // An expiration or another message may have claimed the batch during the lookup.
-        if (device?.jid !== batch.jid || this.pending.get(id) !== batch || Date.now() >= batch.expiresAt) return false
-        this.remove(id, batch)
+        if (device?.jid !== batch.jid) return 'link_changed'
+        if (this.pending.get(id) !== batch) return this.receipts.get(id) ?? 'unknown'
+        if (Date.now() >= batch.expiresAt) return 'expired'
+        this.remove(id, batch, 'used')
         for (const job of batch.parts) {
             this.queue.add({ ...job, replyTo: message, recipient: remoteJid })
         }
-        return true
+        return "accepted"
     }
 }

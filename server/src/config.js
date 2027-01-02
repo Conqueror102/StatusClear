@@ -19,6 +19,8 @@ export const config = {
     maxClipMb: num('MAX_CLIP_MB', 64),
     /** Uploads one device may have in progress at once (the apps send parts one by one). */
     uploadsPerDevice: num('UPLOADS_PER_DEVICE', 2),
+    /** Combined temporary clip payload limit, excluding database overhead. */
+    requestStorageMb: num('REQUEST_STORAGE_MB', 512),
     /** New clips are refused while this many are already waiting to be sent. */
     maxQueuedClips: num('MAX_QUEUED_CLIPS', 60),
     /** Longest clip accepted, in seconds (WhatsApp Status allows 90 s). */

@@ -1,6 +1,3 @@
-// One-at-a-time delivery queue with short natural pauses, so the sender number never
-// bursts out messages like a spam bot. Jobs live in memory: if the server restarts, the
-// app sees "unknown clip" and uploads again.
 import { rm } from 'node:fs/promises'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -40,6 +37,26 @@ export class Queue {
         job.error = error
         job.finishedAt = Date.now()
         this.waiting.shift()
+        if (job.complete) {
+            const settle = async () => {
+                try { await job.complete(status) }
+                catch {
+                    this.log.warn('clip receipt update deferred')
+                    if (Date.now() - job.finishedAt < 30 * 60_000) setTimeout(settle, 5000).unref()
+                }
+            }
+            await settle()
+        }
+        if (status === 'failed' && job.recipient) {
+            const reason = this.sender.online ? 'delivery_failed' : 'sender_offline'
+            this.log.warn({reason}, 'clip delivery failed')
+            await Promise.resolve().then(() => this.sender.sendText(job.recipient,
+                'I couldn’t send clip ' + job.index + ' of ' + job.count + '. Please prepare it again in StatusClear and send the new request.'
+            )).catch(() => this.log.warn({reason}, 'clip request help failed'))
+        }
+        delete job.prepare
+        delete job.complete
+        delete job.leased
         delete job.caption
         delete job.replyTo
         delete job.meta
@@ -62,9 +79,15 @@ export class Queue {
                 }
                 job.status = 'sending'
                 try {
-                    await this.sender.sendVideo(job.recipient ?? job.jid, job.path, job.meta, job.caption, job.replyTo)
+                    if (job.prepare && !(await job.prepare())) {
+                        // Another worker owns this part, or its receipt already settled.
+                        this.jobs.delete(job.id)
+                        this.waiting.shift()
+                        continue
+                    }
+                    await this.sender.sendVideo(job.recipient ?? job.jid, job.path, job.meta, job.caption, job.replyTo, job.messageId)
                     await this.finish(job, 'sent')
-                    this.log.info({ id: job.id, part: `${job.index}/${job.count}` }, 'clip delivered')
+                    this.log.info({ part: `${job.index}/${job.count}` }, 'clip delivered')
                     if (!job.recipient && job.index === job.count) {
                         await this.sender.sendText(job.jid,
                             job.count > 1
@@ -74,7 +97,7 @@ export class Queue {
                     }
                 } catch (e) {
                     job.attempts++
-                    this.log.warn({ id: job.id }, 'send failed')
+                    this.log.warn({ attempt: job.attempts, stage: job.meta ? 'send' : 'restore' }, 'send failed')
                     if (job.attempts >= MAX_ATTEMPTS) {
                         await this.finish(job, 'failed', 'WhatsApp did not accept the video. Try again later.')
                     } else {
